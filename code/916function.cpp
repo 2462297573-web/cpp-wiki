@@ -19,7 +19,7 @@ int main(){
     int result = calculateSum(number);
     cout << "The sum from 1 to "<< number << " is "<< result << endl;
 
-    cout<<"前台的number是"<<number<<endl;
+    cout<<"the number in the main function is "<<number<<endl;
 
     return 0;
 }

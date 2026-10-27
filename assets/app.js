@@ -65,7 +65,9 @@
   }
 
   function splitRow(line) {
-    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (c) { return c.trim(); });
+    var t = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+    t = t.replace(/\[\[([^\]]*)\]\]/g, function (_, inner) { return "[[" + inner.split("|").join("\u0001") + "]]"; });
+    return t.split("|").map(function (c) { return c.trim().split("\u0001").join("|"); });
   }
 
   function codeBlock(title, code, lang) {

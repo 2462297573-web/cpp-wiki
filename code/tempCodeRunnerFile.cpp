@@ -1,7 +1,9 @@
-ofstream outputFile("928students.txt");
+#include<iostream>
+using namespace std;
 
-    outputFile<<"yingyingpig 21 0"<<endl;
-    outputFile<<"bbpig 1 0"<<endl;
-
-    outputFile.close();
-    cout<<"data storation success!"<<endl;
+int main() {
+string name;
+    cin >> name;
+    cout << "[" << name << "]" << endl;
+    return 0;
+}

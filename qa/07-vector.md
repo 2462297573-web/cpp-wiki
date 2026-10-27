@@ -1,4 +1,4 @@
-# 7 · vector 与循环
+# vector 与循环
 <!--sub: push_back 是怎么把数字塞进去的、temp 为什么能存很多个数字、范围 for -->
 
 <note class="tip" title="这一页是什么">

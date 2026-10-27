@@ -22,6 +22,7 @@ int main(){
         cout<<"it is Thursday"<<endl;
         break;
 
+        case 5:
         cout<<"it is Friday"<<endl;
         break;
 
