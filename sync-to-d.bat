@@ -29,7 +29,7 @@ if /i not "%ans%"=="Y" goto cancel
 
 if not exist "%SRC%\inbox" goto noinbox
 echo   正在把 inbox 里的新代码并入 D:\cpp\scripts ...
-robocopy "%SRC%\inbox" "D:\cpp\scripts" *.cpp *.h /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%SRC%\inbox" "D:\cpp\scripts" *.cpp *.h /XO /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 echo   [提示] 新代码没复制成功（可能权限不足），本次只用已有代码生成。
 :noinbox
 echo.
