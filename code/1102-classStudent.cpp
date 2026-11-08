@@ -47,7 +47,9 @@ void loadFromFile(vector<Student>& students) {
     string name;
     int age;
     double score;
-    while (in >> name >> age >> score) {     // 读到文件结尾自动停
+    while (getline(in, name)) {     // 读到文件结尾自动停
+        in >> age >> score;
+        in.ignore(); // 忽略换行符
         students.push_back(Student(name, age, score));
     }
     cout << "[debug] 加载了 " << students.size() << " 个学生" << endl;
@@ -57,7 +59,7 @@ void loadFromFile(vector<Student>& students) {
 void findInfo(vector<Student>& students) {
         cout << "请输入要查看的学生姓名：";
             string name;
-            cin >> name;
+            getline(cin, name);  // 读取整行，包括空格
             bool found = false;
             for (int i = 0; i < students.size(); ++i) {
                 if (students[i].getName() == name) {
@@ -78,7 +80,7 @@ void findInfo(vector<Student>& students) {
 void deleteInfo(vector<Student>& students){
             cout<<"请输入要删除的学生姓名：";
             string name;
-            cin >> name;
+            getline(cin, name);  // 读取整行，包括空格
             bool found = false;
             for (int i = 0; i < students.size(); ++i) {
                 if (students[i].getName() == name) {
@@ -123,7 +125,7 @@ void sortByScore(vector<Student>& students) {
  void checkPass(vector<Student>& students) {
          cout << "请输入要查看的学生姓名：";
             string name;
-            cin >> name;
+            getline(cin, name);  // 读取整行，包括空格
             bool found = false;
             int j;
             for (int i = 0; i < students.size(); ++i) {
@@ -140,6 +142,9 @@ void sortByScore(vector<Student>& students) {
         } else {
             cout << name << " 挂科了..." << endl;
         }
+    }
+    else {
+        cout << "未找到该学生信息。" << endl;
     }
 }
     
@@ -204,7 +209,7 @@ if (cin.fail()) {              // 上面这次读失败了
             int age;
             double score;
             cout << "请输入学生姓名：";
-            cin >> name;
+            getline(cin, name);  // 读取整行，包括空格
             cout << "请输入学生年龄：";
             cin >> age;
             cout << "请输入学生分数：";
