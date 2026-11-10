@@ -6923,6 +6923,94 @@ for (int i = 1; i <= n; i++) {
 > **`dist` 是 BFS 的产物**。只要"分几块"，`visited` 就够；要"点到起点的最短距离"，只能用 BFS——DFS 得到的是"某条路径的长度"，不是最短。另外 `#include<queue>`、重复声明的 `n`（全局一个、`main` 里又一个）也都是 BFS 版留下来的。
 """)
 
+# ---------------------------------------------------------------- 7.9 · 第三次上机作业
+page(
+    id="hw3", short="上机作业 3", title="第 3 次上机作业：排序 / 杨辉三角 / 矩阵乘法",
+    subtitle="2026-11-10，按给定骨架填空的三道题。耗时 1 小时 32 分，其中一半是返工与新知识。",
+    tags=["作业", "数组传参", "矩阵", "排序", "static"], date="11.10",
+    files=["1110-hw3sort.cpp", "1110-hw3pascal.cpp", "1110-hw3matrix.cpp"],
+    body="""
+## 三题都考什么
+
+| 题 | 表面考 | 实际考 |
+| --- | --- | --- |
+| 1 三种排序 | 排序算法 | **数组传参**、`swap` 用引用、**static 局部种子**、计时只包住算法 |
+| 2 杨辉三角 | 二维数组 | **递推不用公式**（防溢出）、越界输入要重新读、计算与打印分离 |
+| 3 矩阵乘法 | 三层循环 | **可乘性检查**、`int a[][10]` 的传参规则、结果矩阵由参数传出 |
+
+## 题 1：三种排序 + 计时
+
+@@CB:1110-hw3sort.cpp@@
+
+**三个关键点**
+
+1. **`swap` 必须自己写、参数用引用**：`void swap(int& a, int& b)`。写成 `void swap(int a, int b)` 交换的是副本，外面什么都不会变——这正是题目让写它的原因。
+2. **种子放在 `generateArray` 里的 static 局部变量**：
+
+```cpp
+void generateArray(int arr[], int n) {
+    static int seed = 0;                 // 只初始化一次
+    if (seed == 0) { seed = (int)time(NULL); srand(seed); }
+    for (int i = 0; i < n; i++) arr[i] = rand() % 100 + 1;
+}
+```
+
+- 若每次调用都 `srand(...)`，序列被重置 → **三次生成一模一样的数组**；
+- 只设一次 → `rand()` 序列继续走 → 三个数组不同（样例就是这样）。
+
+3. **计时放在 `main` 里包住排序调用**；`double start, end;` 保证除法是小数（`(end-start)/CLOCKS_PER_SEC` 用整数会截断成 0）。
+
+## 题 2：杨辉三角
+
+@@CB:1110-hw3pascal.cpp@@
+
+- **递推**：`arr[i][j] = arr[i-1][j-1] + arr[i-1][j]`，每行首尾置 1；不用阶乘公式（会溢出）。
+- **越界重读**：`while (cin >> n)` + 范围判断。
+- 遗留隐患：如果输入的不是数字，`cin` 会失败并跳出循环，此时 `n` 未初始化。稳妥写法是 `while (!(cin >> n) || n < 1 || n > 20) { cin.clear(); cin.ignore(10000,'\\n'); ... }`。
+
+## 题 3：矩阵乘法
+
+@@CB:1110-hw3matrix.cpp@@
+
+**三层循环的写法**（注意下标跟着 `k` 走）：
+
+```cpp
+for (int i = 0; i < m; i++)
+    for (int j = 0; j < p; j++) {
+        c[i][j] = 0;                            // 先清零
+        for (int k = 0; k < n; k++)
+            c[i][j] += a[i][k] * b[k][j];       // A 的第 i 行 × B 的第 j 列
+    }
+```
+
+**为什么参数要写 `int a[][10]`**：
+
+| 写法 | 行不行 |
+| --- | --- |
+| `int a[][10]` | ✅ 行宽已知，能算 `a[i][j]` 的地址 |
+| `int a[10][10]` | ✅ 等价（第一维会被忽略） |
+| `int a[][]` / `int a[3][]` | ❌ 报 `must have bounds for all dimensions except the first` |
+
+本质：数组传参会退化成"指向首元素的指针"，`int[3][10]` 的元素类型是 `int[10]`，所以退化成 `int (*a)[10]`——**元素类型必须是完整的**。
+
+## 这次踩的坑（一次性成本）
+
+| 现象 | 原因 |
+| --- | --- |
+| 第一版全返工 | 没先看题目给的骨架，自己另写了一版（用 `vector` 而不是 `int[]`） |
+| `ISO C++ forbids variable length array` | `int a[r1][c1]` 用运行期变量定大小（VLA），标准 C++ 不支持 |
+| 输出每行多一个 `0` | 打印结果时列数用了 `c1`，应该是 `c2`（结果矩阵是 m × p） |
+| `return-statement with no value, in function returning 'int'` | `int main()` 里写了 `return;`，要写 `return 0;` / `return 1;` |
+| 三次随机数组完全相同 | 每次调用都 `srand(time)`，序列被重置（精度只到秒） |
+
+## 下次省时间的四件事
+
+1. **先读骨架再动手**（今天有半小时是全返工）
+2. **先跑样例数据对格式**，再打磨代码
+3. **一次只改一处**，改完立刻编译
+4. 随机版只用来测逻辑，别在上面抠格式
+""")
+
 # ---------------------------------------------------------------- 8 · 理论课笔记
 # 这一章是 10.6 理论课的课堂笔记，内容放在 course/ 目录里：一个 .md 一页。
 # 文件第一行的「# 标题」是页面标题，紧跟的 <!--sub: ... --> 是副标题。
@@ -7291,7 +7379,7 @@ CHAPTERS = [
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
-    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph"]},
+    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
     {"id": "c10", "title": "10 · 附录与存档", "pages": ["todo"] + QA_ARCHIVE + QA_OTHER},

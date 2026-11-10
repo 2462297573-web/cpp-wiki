@@ -23,14 +23,13 @@ int main(){
     int j = i - 1;
 
     while (j >= 0 && numbers[j] > key) {
-        swap(numbers[j],numbers[j+1]);// 把 numbers[j] 往右挪一格
-        j--;// 然后 j 往左走
+        swap(numbers[j],numbers[j+1]);
+        j--;
     }
     for(int i=0;i<n;i++){
         cout<<numbers[i]<<" ";
     }
     cout<<endl;
 
-     // 把 key 放进空出来的位置
 }
 }
