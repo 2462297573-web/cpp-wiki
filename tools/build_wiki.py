@@ -112,6 +112,7 @@ page(
 | 11.7 | C 型日 5 题 3/5；**自己写出「数连通块」**（扫一遍，`dist[i] == -1` 就开新队列），三块全对；晚上把学生管理系统拆成三文件 + 换成 `unordered_map` | 不可达的点 `dist` 保持 `-1` / `g(n+1)` 的 n 要和循环的 n 一致 / 打印要放对循环层 / 每个结果独占一行（OJ 逐字比对）/ 多文件工程与 `getline`+`ignore` 的顺序 |
 | 11.8 | 「队列/dist/parent 三列表」推 BFS 五行全对（拿到看懂多步代码的工具）；5 题 3/5；选择 vs 冒泡对比（修 `j < n-1`，6 次 vs 2 次）；循环边界 `i < n` 自己想通；第一次用 `map` 并验证同分覆盖 | `<` 与 `<=` 的取值区间、循环结束停在第一个不满足条件的值 / `map` 按 key 有序、key 唯一 / `*it` 是元素本身（vector 是 int、map 是 pair）/ 三列表（画队列+dist+parent 逐行推） |
 | 11.9 | 5 题 3.5/5（图为、map 对、Q4 复杂度答错一半）；**第一次完全独立 Git 提交**（commit + push + 在 GitHub 上看 diff）；DFS 写通并用来数连通块（BFS 版的 queue+while 换成一行 `dfs(i)`） | `O(V+E)` 的含义 / 递归的复杂度看调用次数而不是有没有循环 / `void` 函数不需要 `return 递归()` / `visited` 必须全局共享 / `dist` 是 BFS 的产物 |
+| 11.10 | A 型日 5 题 3/5（复杂度 `√n`、DFS 顺序、`sort` 降序各错一处）；**W1 完成**：`MyVector` 补齐拷贝构造 / 拷贝赋值 / `explicit`，深拷贝与自我赋值验收通过；NOTES 落成 | 函数重载不看返回类型 / 返回引用才能 `v[i]=x` / `this` 与自我赋值 / 摊还 `O(1)` 的账（翻倍 vs +1）/ `explicit` 挡隐式转换 / `new int[n]` 返回首地址 |
 
 @@STATS@@
 
@@ -4884,6 +4885,105 @@ for (auto it = r.first; it != r.second; ++it) cout << it->second << " ";
 <note title="这张表的用法">三档是**状态**，不是难度。每周只推进一个类型的一小格；推完在训练记录里写一行「本周过的是 ___」，比空着强。</note>
 """)
 
+# ---------------------------------------------------------------- 5.9 · 手写 MyVector
+page(
+    id="myvector", short="手写 MyVector", title="手写动态数组：MyVector（W1 实战）",
+    subtitle="2026-11-09 ~ 11-10，第一次自己管内存：扩容、深拷贝、三法则、explicit。",
+    tags=["类", "内存", "拷贝构造", "运算符重载", "数据结构"], date="11.10",
+    files=["1109-MyVector.cpp"],
+    body="""
+## 为什么要自己写一遍
+
+`vector` 用起来只差一个 `push_back`，但"能变长"这件事背后是一整套动作：申请、搬家、释放、复制。自己写一遍才知道 `size()` 和 `capacity()` 为什么要分开、为什么扩容是**翻倍**、为什么"拷贝一个对象"会崩。
+
+## 三个成员
+
+```cpp
+private:
+    int* data;   // 堆上那块内存的首地址
+    int  sz;     // 存了几个
+    int  cap;    // 能装几个
+```
+
+`sz` 和 `cap` 分开存是关键：装 3 个时容量可能已经是 4，第 5 个才需要扩容。
+
+## 扩容为什么必须翻倍
+
+| 策略 | 插入 n 个元素总共复制多少次 | 平均每次 |
+| --- | --- | --- |
+| `cap + 1` | `1 + 2 + … + n ≈ n²/2` | `O(n)` |
+| `cap * 2` | `1 + 2 + 4 + … ≈ 2n` | **`O(1)` 摊还** |
+
+算 8 个元素：翻倍策略只在 2、3、5、9 这几个位置搬家，累计复制 `1+2+4 = 7` 次——**约等于 n**。所以"单次偶尔 `O(n)`，摊到每次是常数"。
+
+## 三个函数必须成对出现（三法则）
+
+类里 `new` 了内存，就必须自己写：
+
+| 函数 | 干什么 | 不写的后果 |
+| --- | --- | --- |
+| **析构** `~MyVector()` | `delete[] data` | 内存泄漏 |
+| **拷贝构造** `MyVector(const MyVector&)` | 新申请一块 + 逐个复制 | 两个对象共内存 → 析构两次 → **堆损坏崩溃** |
+| **拷贝赋值** `operator=(const MyVector&)` | 判自我赋值 → 删旧 → 申请新 → 复制 → `return *this` | 同上，外加泄漏 |
+
+**浅拷贝** = 只抄指针（地址）；**深拷贝** = 抄数据。默认版本永远是浅的。
+
+### 拷贝赋值里的四个设计点
+
+```cpp
+MyVector& operator=(const MyVector& o) {
+    if (this == &o) return *this;   // ① 自我赋值：否则先 delete 会毁掉自己的数据
+    delete[] data;                  // ② 还旧的，否则泄漏
+    sz = o.sz; cap = o.cap;
+    data = new int[cap];            // ③ 申请新内存，不能直接 data = o.data
+    for (int i = 0; i < sz; i++) data[i] = o.data[i];
+    return *this;                   // ④ 返回引用，才能 x = y = z
+}
+```
+
+`a = b;` 这句只是"号令"，编译器翻译成 `a.operator=(b)`；**真正搬数据的是函数体**。
+
+## 下标要两个版本
+
+```cpp
+int&       operator[](int i)       { return data[i]; }   // 可写
+const int& operator[](int i) const { return data[i]; }   // 只读
+```
+
+| 规则 | 说明 |
+| --- | --- |
+| 返回 `int&` 才能 `v[0] = 5` | 返回值是临时拷贝，会报 `lvalue required` |
+| 两个版本靠 `const` 区分 | 函数重载**不看返回类型**，`int& ... const` 和 `const int& ... const` 是同一个函数 |
+| const 对象只能调 const 成员函数 | 少了 const 版，`const MyVector&` 就没法 `v[0]` |
+
+## `explicit`：挡住"不报错的错误"
+
+```cpp
+explicit MyVector(int n);   // 不加时：a = 5 → 5 被转成 MyVector(5)（容量 5、0 元素）
+```
+
+不加 `explicit`，单参数构造函数就能被编译器用来做**隐式转换**：`a = 5` 会把 `a` 变成空 vector，数据全没、还不报错。
+
+## 完整代码
+
+@@CB:1109-MyVector.cpp@@
+
+## 他自己写的 NOTES（`1109-MyVector-NOTES.md`）
+
+> **解决了什么问题**：数组长度写死不变的问题。
+> **卡在哪**：`operator` 这个新概念、赋值、传引用/返回引用、`new` 返回的是"变量类型本身还是地址"、浅拷贝与深拷贝。
+
+## 踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `cannot be overloaded` | 两份 `operator[]` 签名相同（都有 const） |
+| `lvalue required as left operand of assignment` | `operator[]` 返回值而不是引用 |
+| `0xC0000374` 堆损坏 | 浅拷贝 → 同一块内存 `delete[]` 两次 |
+| 编译通过但数据被清空 | `a = 5` 的隐式转换（未加 `explicit`） |
+| 红波浪线位置对不上 | 编辑器提示滞后/指错位置 → **以 `g++` 的 `error:` 行为准** |
+""")
+
 # ---------------------------------------------------------------- 6 · 文件与项目
 page(
     id="file", short="文件读写", title="文件读写",
@@ -7189,7 +7289,7 @@ CHAPTERS = [
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
-    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "struct", "class", "api"]},
+    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
