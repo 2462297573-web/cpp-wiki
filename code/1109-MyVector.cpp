@@ -41,17 +41,28 @@ class MyVector{
         return sz==0;
     }
     
+    void grow(){
+         cap *= 2;
+        int* newData = new int[cap];
+        for (int i = 0; i < sz; i++) newData[i] = data[i];
+        delete[] data;
+        data = newData;
+    }
     void push_back(int val){
         if(sz==cap){
-            cap*=2;
-            int* newData = new int[cap];
-            for(int i=0;i<sz;i++){
-                newData[i] = data[i];
-            }
-            delete[] data;
-            data = newData;
+            grow();
         }
         data[sz] = val;
+        sz++;
+    }
+    void push_front(int val){
+        if(sz==cap){
+             grow();
+        }
+        for(int i=sz;i>0;i--){
+            data[i]=data[i-1];
+        }
+        data[0]=val;
         sz++;
     }
     void pop_back(){
@@ -80,6 +91,7 @@ class MyVector{
 };
 
 int main(){
+
     MyVector v;
     for(int i=1;i<=5;i++){
         v.push_back((i*10));
@@ -100,6 +112,14 @@ c[0] = 55;
 cout << c[0] << " " << a[0] << endl;   // 预期 55 7（互不影响）
 a = a;                                 // 自我赋值，不能崩
 cout << a[0] << " " << a.size() << endl;  // 预期 7 2
-    return 0;
+    
 
+        MyVector d;
+d.push_back(2); d.push_back(3);   // 里面是 2 3
+d.push_front(1);                  // 应该变成 1 2 3
+for (int i = 0; i < d.size(); i++) cout << d[i] << " ";
+
+return 0;
+
+    
 }
