@@ -114,6 +114,7 @@ page(
 | 11.9 | 5 题 3.5/5（图为、map 对、Q4 复杂度答错一半）；**第一次完全独立 Git 提交**（commit + push + 在 GitHub 上看 diff）；DFS 写通并用来数连通块（BFS 版的 queue+while 换成一行 `dfs(i)`） | `O(V+E)` 的含义 / 递归的复杂度看调用次数而不是有没有循环 / `void` 函数不需要 `return 递归()` / `visited` 必须全局共享 / `dist` 是 BFS 的产物 |
 | 11.10 | A 型日 5 题 3/5（复杂度 `√n`、DFS 顺序、`sort` 降序各错一处）；**W1 完成**：`MyVector` 补齐拷贝构造 / 拷贝赋值 / `explicit`，深拷贝与自我赋值验收通过；NOTES 落成 | 函数重载不看返回类型 / 返回引用才能 `v[i]=x` / `this` 与自我赋值 / 摊还 `O(1)` 的账（翻倍 vs +1）/ `explicit` 挡隐式转换 / `new int[n]` 返回首地址 |
 | 11.11 | B 型日 5 题 2/5（`map` 覆盖规则、复杂度看总次数、范围 for）；理论课指针 5 题验收 2.5/5（const 指针三连说反了，纠正后复述正确）；`push_front` + `grow()` 重构完成，实测挪动次数 2020 vs 501520 | `insert`/`emplace` 不覆盖、`[]` 才覆盖 / 内层次数随外层增长时不能"层数相乘" / `const` 修饰右边紧挨着的东西（`const int*` 值只读、`int* const` 指针只读）/ **每个对象各有一份非 static 成员**，所以 `delete[]` 只还自己那块 |
+| 11.12 | B 型日 5 题 3.5/5（DFS 带环图、判环、迭代器遍历对；选择排序与 `multimap.count` 错）；**W2 单链表写通**：节点 / 头插尾插 / 插入删除 / 反转 / 析构，边界测试全过 | 只存 `head` 就够（其余靠 `next` 串）/ 遍历条件看"当前节点"不看 `next` / 插入删除要"站在前一个节点上" / `new Node(v, curr->next)` 一行完成插入 / 崩溃时缓冲区丢失 → 看退出码 `0xC0000005` |
 
 @@STATS@@
 
@@ -5049,6 +5050,146 @@ void push_front(int val) {
 **非 static 成员 = 每个对象一份**；这一条和"静态数据成员属于类、不属于对象"正好是一对。
 """)
 
+# ---------------------------------------------------------------- 5.95 · 手写 LinkedList
+page(
+    id="mylist", short="手写 LinkedList", title="手写单链表：LinkedList（W2 实战）",
+    subtitle="2026-11-12，第一次自己串指针：节点、头插尾插、插入删除的位置模型、反转、析构。",
+    tags=["类", "链表", "指针", "数据结构"], date="11.12",
+    files=["1112-MyList.cpp"],
+    body="""
+## 为什么要手写
+
+LeetCode 上你已经写过 206 反转、141 判环、142 找入口——但那是在**已经给好的 `struct ListNode`** 上打补丁。手写一遍要自己回答：节点怎么造、`head` 够不够、插入删除站在哪个位置、析构怎么不泄漏。
+
+## 节点：为什么是独立的类型
+
+```cpp
+struct Node {
+    int val;
+    Node* next;
+    Node(int v, Node* n = nullptr) : val(v), next(n) {}
+};
+```
+
+| 决定 | 理由 |
+| --- | --- |
+| `Node` 单独定义在类**外面** | 链表由**很多个**节点组成，每个节点必须能独立存在（`new Node(...)`）。如果把 `val`/`next` 直接放进 `LinkedList`，这个类就只能表示**一个**格子 |
+| 用 `struct` | `struct` 默认 `public`，省两个 `public:`；`class` 默认 `private` |
+| `Node* n = nullptr` 默认参数 | `new Node(7)` 造孤立节点；`new Node(8, head)` 插到最前 |
+| `: val(v), next(n)` 初始化列表 | `const`、引用、无默认构造的成员**只能**用初始化列表，函数体赋值做不到 |
+
+## 链表对象：一个 `head` 就够
+
+```cpp
+class LinkedList {
+    Node* head;                         // 唯一成员：8 字节
+public:
+    LinkedList() : head(nullptr) {}      // 必须写：空链表
+    ...
+};
+```
+
+实测 `sizeof(Node) = 16`（4 + 对齐 + 8）、`sizeof(LinkedList) = 8`（只有一个指针）。
+
+| | 成员 | 数据布局 |
+| --- | --- | --- |
+| `MyVector` | `data` / `sz` / `cap` | 一块**连续**的堆内存 |
+| `LinkedList` | 只有 `head` | **散落**的堆节点 |
+
+节点地址实测不连续（`0x...b50`、`0x...b30`、`0x...cb0`），而数组相邻元素只差 4 字节——这就是"链表插删 `O(1)` 但不能按下标、且遍历慢（缓存不友好）"的物理原因。
+
+## 两个遍历条件别混
+
+| 想做的事 | 条件 |
+| --- | --- |
+| 打印 / 计数 | `while (curr != nullptr)` |
+| 找**最后一个**节点（要改它的 `next`） | `while (curr->next != nullptr)` |
+
+写 `push_back` 时如果用了前者，`curr` 会变成 `nullptr`，再写 `curr->next` 就是**空指针解引用**（实测退出码 `-1073741819` / `0xC0000005`）。
+
+## 插入 / 删除：只能"站在前一个节点上"
+
+单链表不能倒着走，**改链只能改前一个节点的 `next`**，所以两个操作都是"先走到第 `i-1` 个"：
+
+```cpp
+void insert(int i, int v) {
+    if (i == 0) { push_front(v); return; }                  // 头插
+    Node* curr = head;
+    for (int k = 0; k < i - 1 && curr; k++) curr = curr->next;
+    if (!curr) return;                                      // 越界
+    curr->next = new Node(v, curr->next);                   // 一行搞定
+}
+
+void erase(int i) {
+    if (i == 0) {                                           // 删头
+        if (!head) return;
+        Node* t = head; head = head->next; delete t; return;
+    }
+    Node* curr = head;
+    for (int k = 0; k < i - 1 && curr; k++) curr = curr->next;
+    if (!curr || !curr->next) return;
+    Node* target = curr->next;
+    curr->next = target->next;
+    delete target;                                          // 别忘了还内存
+}
+```
+
+**`new Node(v, curr->next)` 一行就完成插入**——构造时就把新节点的 `next` 指向原来的下一个，不需要先存 `temp`。
+
+## 反转：四步，先存下一站
+
+```cpp
+Node* prev = nullptr;
+Node* curr = head;
+while (curr) {
+    Node* temp = curr->next;   // ① 先存下一站（不存就丢了）
+    curr->next = prev;         // ② 掉头
+    prev = curr;               // ③ prev 前进
+    curr = temp;               // ④ curr 前进
+}
+head = prev;
+```
+
+## 析构：要遍历着删
+
+```cpp
+~LinkedList() {
+    while (head) {
+        Node* next = head->next;   // 先存
+        delete head;
+        head = next;
+    }
+}
+```
+
+`MyVector` 一个 `delete[] data` 就够，链表有 n 个独立节点，要**一个个删**——同样"先存下一站再删"。
+
+## 边界测试（都要不崩、不误改）
+
+| 情况 | 期望 |
+| --- | --- |
+| 空链表 `print()` | 什么都不打印，不崩 |
+| 空链表 `erase(0)` | 直接返回 |
+| `erase` 越界（下标 ≥ 节点数） | 直接返回 |
+| 空链表 `insert(0, v)` | 变成只有一个节点 |
+| 只有一个节点时 `erase(0)` | 变成空链表 |
+
+他的实测：`3 2 99 0`（主流程）、空表 `print` 无事、空表 `erase(0)`/`erase(5)` 无事、空表 `insert(0,7)` → `7`、删唯一节点 → 空表。
+
+## 完整代码
+
+@@CB:1112-MyList.cpp@@
+
+## 踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `undefined reference to 'LinkedList::LinkedList()'` | 类里只写了 `LinkedList();`（声明），没写函数体 → **链接期**报错 |
+| 运行直接崩、无输出（`0xC0000005`） | `push_back` 用 `while (curr != nullptr)` 走到空指针再解引用；崩溃时缓冲区内容会丢，所以"什么也没打印" |
+| 插入/删除完全不生效 | `for (int i = 0; i < i; i++)`：内层 `i` **遮蔽**了参数 `i`，条件恒假（`-Wshadow` 能查出来） |
+| `erase` 后内存泄漏 | 只改了 `next`，没有 `delete target` |
+""")
+
 # ---------------------------------------------------------------- 6 · 文件与项目
 page(
     id="file", short="文件读写", title="文件读写",
@@ -7442,7 +7583,7 @@ CHAPTERS = [
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
-    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "struct", "class", "api"]},
+    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
