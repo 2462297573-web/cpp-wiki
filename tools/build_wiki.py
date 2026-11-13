@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -115,6 +115,7 @@ page(
 | 11.10 | A 型日 5 题 3/5（复杂度 `√n`、DFS 顺序、`sort` 降序各错一处）；**W1 完成**：`MyVector` 补齐拷贝构造 / 拷贝赋值 / `explicit`，深拷贝与自我赋值验收通过；NOTES 落成 | 函数重载不看返回类型 / 返回引用才能 `v[i]=x` / `this` 与自我赋值 / 摊还 `O(1)` 的账（翻倍 vs +1）/ `explicit` 挡隐式转换 / `new int[n]` 返回首地址 |
 | 11.11 | B 型日 5 题 2/5（`map` 覆盖规则、复杂度看总次数、范围 for）；理论课指针 5 题验收 2.5/5（const 指针三连说反了，纠正后复述正确）；`push_front` + `grow()` 重构完成，实测挪动次数 2020 vs 501520 | `insert`/`emplace` 不覆盖、`[]` 才覆盖 / 内层次数随外层增长时不能"层数相乘" / `const` 修饰右边紧挨着的东西（`const int*` 值只读、`int* const` 指针只读）/ **每个对象各有一份非 static 成员**，所以 `delete[]` 只还自己那块 |
 | 11.12 | B 型日 5 题 3.5/5（DFS 带环图、判环、迭代器遍历对；选择排序与 `multimap.count` 错）；**W2 单链表写通**：节点 / 头插尾插 / 插入删除 / 反转 / 析构，边界测试全过 | 只存 `head` 就够（其余靠 `next` 串）/ 遍历条件看"当前节点"不看 `next` / 插入删除要"站在前一个节点上" / `new Node(v, curr->next)` 一行完成插入 / 崩溃时缓冲区丢失 → 看退出码 `0xC0000005` |
+| 11.13 | A 型日 5 题 4/5（图的 BFS/DFS 对照、选择排序全对；`insert` 收迭代器忘了）；**W3 上半**：数组栈 + 括号匹配 6 组全过；**第一次用模板**：`Stack<T>` 同时支持 `int` 和 `char` | `top` = 下一个空位（`peek` 用 `top-1`）/ 空栈三种处理（哨兵 / 契约 / `assert`）/ 括号匹配靠"最近的左括号=栈顶" / 模板把类型变参数、类模板必须写 `Stack<int>`、类外定义要 `template` + `Stack<T>::` |
 
 @@STATS@@
 
@@ -5190,6 +5191,157 @@ head = prev;
 | `erase` 后内存泄漏 | 只改了 `next`，没有 `delete target` |
 """)
 
+# ---------------------------------------------------------------- 5.97 · 手写栈 + 模板
+page(
+    id="mystack", short="手写栈 + 模板", title="手写栈：数组版 Stack（W3 实战）+ 函数模板",
+    subtitle="2026-11-13：top 的两种约定、assert、括号匹配，以及为什么要用模板。",
+    tags=["类", "栈", "模板", "数据结构"], date="11.13",
+    files=["1113-MyStack.cpp", "1113-brackets.cpp"],
+    body="""
+## 栈的约定：`top` 到底指哪
+
+| 约定 | 初值 | `push` | 栈顶 | 元素个数 |
+| --- | --- | --- | --- | --- |
+| **A：`top` = 下一个空位**（选了这个） | 0 | `data[top++] = v;` | `data[top-1]` | `top` |
+| B：`top` = 栈顶元素下标 | −1 | `data[++top] = v;` | `data[top]` | `top+1` |
+
+**选一种并始终一致**。他选 A，于是：
+
+```cpp
+void push(T v) { data[top++] = v; }
+void pop()     { if (empty()) return; top--; }   // 不清 data，下次 push 会盖掉
+T    peek() const { return data[top-1]; }        // ← 注意是 top-1，不是 top
+bool empty()  const { return top == 0; }
+int  size()   const { return top; }
+```
+
+**最容易错的一行**：`peek()` 写成 `data[top]` 会返回"下一个空位"里的垃圾值。
+
+## 空栈怎么办：三种方案
+
+| 方案 | 写法 | 特点 |
+| --- | --- | --- |
+| **返回哨兵** | `if (empty()) return -1;` | 简单，但哨兵和合法值混在一起 |
+| **约定调用方先检查**（标准库做法） | 不检查，空栈调 `top()` 是未定义行为 | 快，靠纪律 |
+| **`assert`** | `assert(!empty());` | 出错崩在原地，便于调试 |
+
+### `assert` 是什么
+
+`<cassert>` 里的宏：**条件为真时什么都不做；为假时打印错误并立刻终止程序**。
+
+```
+Assertion failed: !empty(), file myStack.cpp, line 16
+```
+
+| 用哪个 | 场景 |
+| --- | --- |
+| `if` + 错误处理 | 用户输入、文件打不开（**外部**问题） |
+| `assert` | 程序**内部**的假设被破坏（自己的 bug），应该崩在源头 |
+
+发布版可以用编译选项 `-DNDEBUG` 关掉。**他最终选了 `if` 版本**：空栈 `pop` 静默返回、`peek` 返回哨兵。
+
+@@CB:1113-MyStack.cpp@@
+
+## 括号匹配：栈的经典用法
+
+| 遇到 | 做什么 |
+| --- | --- |
+| 左括号 `( [ {` | 入栈 |
+| 右括号 | ① 栈空 → 不匹配（右括号多了）② 栈顶与之不配对 → 不匹配 ③ 配对 → 弹出 |
+| 扫完 | 栈必须为空（否则左括号多了） |
+
+**为什么用栈**：右括号要和**最近的**未配对左括号配对——"最近的"正是栈顶。
+
+```cpp
+bool isValid(string s) {
+    Stack<char> st;
+    for (char c : s) {
+        if (c=='('||c=='['||c=='{') st.push(c);
+        else {
+            if (st.empty()) return false;
+            char top = st.peek();
+            if (c==')'&&top=='(')      st.pop();
+            else if (c==']'&&top=='[') st.pop();
+            else if (c=='}'&&top=='{') st.pop();
+            else return false;
+        }
+    }
+    return st.empty();
+}
+```
+
+@@CB:1113-brackets.cpp@@
+
+**测试 6 组**：`([{}])` → 1、`([)]` → 0、`(]` → 0、`)` → 0、`(` → 0、空串 → 1（全过）。
+
+> 注意：**空格会被当成"不匹配的字符"**（落进 `else` 分支）。题目只要求处理括号，所以不算错；想更健壮就在循环开头 `if (!括号字符) continue;`。
+
+## 为什么要用模板：从"复制一份"到"写一次"
+
+他做的事就是最好的动机：`Stack` 原本是 `int` 的，要给字符用，**把整份代码复制改成 `char`**。再来个 `double` 版呢？
+
+**模板 = 把类型变成参数。**
+
+### 函数模板
+
+```cpp
+template <typename T>
+T maxOf(T a, T b) { return a > b ? a : b; }
+
+maxOf(3, 5);        // 编译器推出 T = int
+maxOf(2.5, 1.5);    // T = double
+maxOf<double>(1, 2.5);   // 显式指定
+```
+
+### 类模板
+
+```cpp
+template <typename T>
+class Stack {
+    T data[100];        // 元素类型待定
+    int top;
+public:
+    Stack() : top(0) {}
+    void push(T v) { data[top++] = v; }
+    T peek() const { return data[top-1]; }
+};
+
+Stack<int>  si;         // 类模板用时【必须】写尖括号
+Stack<char> sc;
+```
+
+| | 函数模板 | 类模板 |
+| --- | --- | --- |
+| 使用时 | `maxOf(3, 5)` 自动推导 | **必须** `Stack<int>` |
+
+### 定义写在类外时：三行规则
+
+```cpp
+template <typename T>                 // ① 每个类外定义前都要这一行
+void Stack<T>::push(T v) { ... }      // ② 类名带 <T>，用 Stack<T>::
+```
+
+**带 `Stack<T>::` 就仍然是成员函数**，能访问私有成员；不写就成了自由函数。
+
+### 两个坑
+
+1. **`peek()` 返回类型别写成 `int`**：会打印 `40` 而不是 `(`（char 被提升成 int）。
+2. **两个不同类型推不出来**：`maxOf(1, 2.5)` 报错，要写 `maxOf<double>(1, 2.5)`。
+
+### 模板不是代码，是"图纸"
+
+写了 `template <typename T>` 的类**本身不产生任何东西**；只有 `Stack<int>` 出现时，编译器才照着图纸造一个 `int` 版本。所以模板通常放在**头文件**里。
+
+## 踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `expected ';' before 'data'` | `assert(top<100)` 少了分号（报错行号在下一行） |
+| `peek()` 打印 40 而不是 `(` | 返回类型写成 `int`，char 被提升成 int |
+| 空栈 pop 直接崩 | `assert(!empty())` 触发 abort —— 设计意图；想不崩就改 `if` |
+| 模板类名写漏 `<T>` | 类外定义必须写 `Stack<T>::` |
+""")
+
 # ---------------------------------------------------------------- 6 · 文件与项目
 page(
     id="file", short="文件读写", title="文件读写",
@@ -7583,7 +7735,7 @@ CHAPTERS = [
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
-    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "struct", "class", "api"]},
+    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
