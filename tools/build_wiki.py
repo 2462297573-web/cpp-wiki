@@ -116,6 +116,7 @@ page(
 | 11.11 | B 型日 5 题 2/5（`map` 覆盖规则、复杂度看总次数、范围 for）；理论课指针 5 题验收 2.5/5（const 指针三连说反了，纠正后复述正确）；`push_front` + `grow()` 重构完成，实测挪动次数 2020 vs 501520 | `insert`/`emplace` 不覆盖、`[]` 才覆盖 / 内层次数随外层增长时不能"层数相乘" / `const` 修饰右边紧挨着的东西（`const int*` 值只读、`int* const` 指针只读）/ **每个对象各有一份非 static 成员**，所以 `delete[]` 只还自己那块 |
 | 11.12 | B 型日 5 题 3.5/5（DFS 带环图、判环、迭代器遍历对；选择排序与 `multimap.count` 错）；**W2 单链表写通**：节点 / 头插尾插 / 插入删除 / 反转 / 析构，边界测试全过 | 只存 `head` 就够（其余靠 `next` 串）/ 遍历条件看"当前节点"不看 `next` / 插入删除要"站在前一个节点上" / `new Node(v, curr->next)` 一行完成插入 / 崩溃时缓冲区丢失 → 看退出码 `0xC0000005` |
 | 11.13 | A 型日 5 题 4/5（图的 BFS/DFS 对照、选择排序全对；`insert` 收迭代器忘了）；**W3 上半**：数组栈 + 括号匹配 6 组全过；**第一次用模板**：`Stack<T>` 同时支持 `int` 和 `char` | `top` = 下一个空位（`peek` 用 `top-1`）/ 空栈三种处理（哨兵 / 契约 / `assert`）/ 括号匹配靠"最近的左括号=栈顶" / 模板把类型变参数、类模板必须写 `Stack<int>`、类外定义要 `template` + `Stack<T>::` |
+| 11.14 | C 型日：5 题 4/5（回溯两问、`insert` 迭代器都答对；`insert` 不覆盖仍错）；**W3 收官**：循环队列（取模/假溢出/`count` 判满/`printAll` 公式）+ 链表队列（`head`+`tail`、`tail` 重置陷阱）+ 用自己的队列跑 BFS（`0 1 1 2 3`） | `rear=(rear+1)%100` 解决假溢出 / 空和满不能用 `front==rear` 区分 / `head==tail` 判空是错的 / `tail == nullptr` 是坑（应为赋值）/ 自己实现过容器，BFS 就不再是黑盒 |
 
 @@STATS@@
 
@@ -5342,6 +5343,159 @@ void Stack<T>::push(T v) { ... }      // ② 类名带 <T>，用 Stack<T>::
 | 模板类名写漏 `<T>` | 类外定义必须写 `Stack<T>::` |
 """)
 
+# ---------------------------------------------------------------- 5.98 · 手写队列
+page(
+    id="myqueue", short="手写队列", title="手写队列：数组版（循环）与链表版（W3 收官）",
+    subtitle="2026-11-14：取模解决假溢出、size 判满、head+tail 双向维护，最后用自己的队列跑 BFS。",
+    tags=["类", "队列", "循环队列", "数据结构"], date="11.14",
+    files=["1114-myQueue.cpp", "1114-LinkedQueue.cpp"],
+    body="""
+## 数组版队列：两个下标 + 一个计数
+
+```cpp
+class Queue {
+    int data[100];
+    int front;    // 队头元素的下标
+    int rear;     // 下一个空位的下标
+    int count;    // 元素个数（判空/判满都靠它）
+public:
+    Queue() : front(0), rear(0), count(0) {}
+
+    void push(int v) {
+        assert(!(count == 100));      // 或者改成 if + return false
+        data[rear] = v;
+        rear = (rear + 1) % 100;      // ← 循环的关键
+        count++;
+    }
+    void pop() {
+        if (count == 0) return;
+        front = (front + 1) % 100;
+        count--;
+    }
+    int  getFront() const { return data[front]; }
+    bool empty()     const { return count == 0; }
+    int  size()      const { return count; }
+};
+```
+
+### 三个要点
+
+**① `rear = (rear + 1) % 100` 解决"假溢出"**
+
+下标不回头的话：入队 100 个、出队 99 个之后，队里只剩 1 个，可 `rear` 已到末尾 → 明明有空位却入不了队。这叫**假溢出**，解法是让下标**绕回**（循环队列）。
+
+**② 空和满不能用 `front == rear` 区分**
+
+满了以后 `rear` 也会追上 `front`。三种解法：
+
+| 解法 | 判空 | 判满 | 代价 |
+| --- | --- | --- | --- |
+| **多存 `count`**（选了这个） | `count == 0` | `count == 100` | 多维护一个成员 |
+| 留一个空位 | `front == rear` | `(rear+1) % 100 == front` | 只能装 99 个 |
+| 用 `bool` 记住上次是入队还是出队 | — | — | 容易忘维护 |
+
+**③ 打印全部元素：一个 `for` 就够**
+
+```cpp
+for (int i = 0; i < count; i++)
+    cout << data[(front + i) % 100] << " ";
+```
+
+`i` 是"第几个元素"（从 0 数），`(front + i) % 100` 才是真实下标。**不要写两段**（`front..99` 再 `0..rear-1`）。
+
+@@CB:1114-myQueue.cpp@@
+
+**实测**：`1 3` / `2 2` / 装满 100 个 `100 0` / 出队 99 再入队 `99 2` / `printAll` 得 `99 999`（绕回正确）/ 空队列 `pop` 不崩。
+
+## 链表版队列：多一个 `tail`
+
+```cpp
+class LinkedQueue {
+    Node* head;    // 出队从这里拿
+    Node* tail;    // 入队挂在这后面 ← 关键的新成员
+public:
+    LinkedQueue() : head(nullptr), tail(nullptr) {}
+
+    void push(int v) {
+        Node* p = new Node(v);
+        if (head == nullptr) head = tail = p;   // 空队列：既是头也是尾
+        else { tail->next = p; tail = p; }      // 非空：挂到尾巴后面
+    }
+    void pop() {
+        assert(head != nullptr);
+        Node* old = head;                        // ① 先存
+        head = head->next;                       // ② 后移
+        if (head == nullptr) tail = nullptr;     // ③ 空了，尾巴也要清（赋值！）
+        delete old;                              // ④ 还内存
+    }
+    int  getFront() const { return head->val; }
+    bool empty()     const { return head == nullptr; }
+};
+```
+
+### 为什么必须存 `tail`
+
+| 操作 | 只存 `head` | 加上 `tail` |
+| --- | --- | --- |
+| 出队（删头） | `O(1)` | `O(1)` |
+| **入队（尾插）** | **`O(n)`**（走一遍找尾巴） | **`O(1)`** |
+
+### 两个必踩的坑
+
+**① 用 `head == tail` 判空是错的**
+
+| 状态 | `head` | `tail` | `head == tail` |
+| --- | --- | --- | --- |
+| 空 | nullptr | nullptr | **true** |
+| 1 个元素 | 唯一节点 | 同 `head` | **也是 true** |
+
+**判空只能看 `head == nullptr`**。他第一版就在这里崩：空队列时 `head` 是 `nullptr`，还写 `head->next = ...`。
+
+**② `pop` 里的 `tail == nullptr` 写成了比较，不是赋值**
+
+```cpp
+if (head == nullptr) tail == nullptr;   // ✗ 比较表达式，算完就丢
+if (head == nullptr) tail = nullptr;    // ✓
+```
+
+后果：队列变空后 `tail` 还指着已删除的节点，下次 `push` 挂到野指针上。**测试方法**：清空后立刻 `push(9)` 再 `getFront()`，能打印 9 才算对。
+
+@@CB:1114-LinkedQueue.cpp@@
+
+## 收官：用自己的队列跑 BFS
+
+把 `queue<int>` 换成自己的 `Queue`，算法一行没改：
+
+| STL | 自己写的 |
+| --- | --- |
+| `queue<int> q;` | `Queue q;` |
+| `q.front()` | `q.getFront()` |
+| `q.push` / `q.pop` / `q.empty` | 同名 |
+
+图 `1-2、1-3、2-4、3-4、4-5`，从 1 出发 → `dist` 输出 `0 1 1 2 3`。
+
+**意义**：容器不再是黑盒——BFS 里"队列"到底起什么作用，自己实现过一遍就不会忘。
+
+## 数组队列 vs 链表队列
+
+| | 数组（循环） | 链表 |
+| --- | --- | --- |
+| 容量 | 固定，满了要处理 | 无上限（要内存） |
+| 入队 / 出队 | `O(1)` | `O(1)` |
+| 内存 | 一块连续空间，缓存友好 | 每个节点分散 |
+| 代码复杂度 | 要处理取模、判满 | 要处理 `tail` 失效 |
+
+## 踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `Assertion '_n < this->size()' failed` | `vector<vector<int>> g;` 没给大小就 `g[1].push_back` → 应写 `g(n+1)` |
+| `assert` 中途触发 | 测试往**已有元素**的队列又塞了 100 个（`q` 里还剩 2 个）→ 断言正确报警 |
+| `printAll` 少打印 | 循环写成 `for (i = front; i < count; i++)`，起点和索引重复加了 `front` |
+| 一次都不循环（BFS 无输出） | `while (!lq.empty())` —— 用了旧的测试对象 `lq`，应为 `q` |
+| 无输出直接崩 | 空指针解引用；崩溃时 `cout` 缓冲区会丢，要结合退出码判断 |
+""")
+
 # ---------------------------------------------------------------- 6 · 文件与项目
 page(
     id="file", short="文件读写", title="文件读写",
@@ -7814,7 +7968,7 @@ CHAPTERS = [
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
-    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "struct", "class", "api"]},
+    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
