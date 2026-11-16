@@ -117,6 +117,7 @@ page(
 | 11.12 | B 型日 5 题 3.5/5（DFS 带环图、判环、迭代器遍历对；选择排序与 `multimap.count` 错）；**W2 单链表写通**：节点 / 头插尾插 / 插入删除 / 反转 / 析构，边界测试全过 | 只存 `head` 就够（其余靠 `next` 串）/ 遍历条件看"当前节点"不看 `next` / 插入删除要"站在前一个节点上" / `new Node(v, curr->next)` 一行完成插入 / 崩溃时缓冲区丢失 → 看退出码 `0xC0000005` |
 | 11.13 | A 型日 5 题 4/5（图的 BFS/DFS 对照、选择排序全对；`insert` 收迭代器忘了）；**W3 上半**：数组栈 + 括号匹配 6 组全过；**第一次用模板**：`Stack<T>` 同时支持 `int` 和 `char` | `top` = 下一个空位（`peek` 用 `top-1`）/ 空栈三种处理（哨兵 / 契约 / `assert`）/ 括号匹配靠"最近的左括号=栈顶" / 模板把类型变参数、类模板必须写 `Stack<int>`、类外定义要 `template` + `Stack<T>::` |
 | 11.14 | C 型日：5 题 4/5（回溯两问、`insert` 迭代器都答对；`insert` 不覆盖仍错）；**W3 收官**：循环队列（取模/假溢出/`count` 判满/`printAll` 公式）+ 链表队列（`head`+`tail`、`tail` 重置陷阱）+ 用自己的队列跑 BFS（`0 1 1 2 3`） | `rear=(rear+1)%100` 解决假溢出 / 空和满不能用 `front==rear` 区分 / `head==tail` 判空是错的 / `tail == nullptr` 是坑（应为赋值）/ 自己实现过容器，BFS 就不再是黑盒 |
+| 11.16 | A 型日（补 11-15 漏掉的复习）5 题 4.5/5（`insert`/`emplace` 不覆盖**终于答对**，规则卡生效）；**闭卷重写 `MyVector` 第一次**：结构与深拷贝全默写出来，漏 `explicit`/`const`/`operator=`（提示后补对）；额外把类模板化 | 类模板必须 `MyVector<int>` / 用了模板所有元素类型都要换 `T`（`operator[]` 易漏）/ `explicit` 的真实效果（`n = 5` 报错）/ **只读第一条 error**（拼错类名会连锁报三条） |
 
 @@STATS@@
 
@@ -5050,6 +5051,64 @@ void push_front(int val) {
 | 如果写 `static int* data` 呢 | 全类**只有一份**，所有对象共用同一个指针 → 一个析构就把别人的块也删了 |
 
 **非 static 成员 = 每个对象一份**；这一条和"静态数据成员属于类、不属于对象"正好是一对。
+
+## 11-16 闭卷重写：不看资料默写一遍
+
+新制度「每周一次闭卷重写」的第一次。规则：**不看 `1109-MyVector.cpp`、不查资料，想不起来就空着**，限时 30 分钟。
+
+### 结果
+
+| 项 | 结果 |
+| --- | --- |
+| 三成员 / 构造 / 析构 / `grow()` | ✅ 全部默写出来 |
+| `push_back` / `push_front` / `pop_back` | ✅ |
+| **拷贝构造（深拷贝）** | ✅ 写对（`new T[cap]` + 逐个复制） |
+| `operator[]` 两版 | ✅ 结构对；一开始忘了把返回类型改成 `T&` |
+| **`operator=`** | ❌ 一开始忘了，提示后自己补对（六步一步不落） |
+| 漏掉的修饰 | `explicit`（后来补上）、`size/capacity` 的 `const`（后来补） |
+| **额外做的** | 把整个类**改成了模板**（`T* data`、`new T[cap]`）—— 这是迁移 |
+
+**结论**：结构全部不靠资料写出来了，漏的只是"修饰性细节"。比起 11-09 第一次写（那次连 `grow()` 都要提示），这次是明显的台阶。
+
+### 模板化之后遇到的两个问题
+
+**① 创建对象必须写 `<T>`**
+
+```cpp
+MyVector n;         // ✗ class template argument deduction failed
+MyVector<int> n;    // ✓
+```
+
+函数模板能自动推导（`maxOf(3,5)`），**类模板不能**——`MyVector n;` 里没有任何参数能告诉编译器 `T` 是什么。
+
+**② `operator[]` 的返回类型漏改 `T`**
+
+```cpp
+int& operator[](int i)            // ✗ T=string 时 return data[i] 编译错
+T&   operator[](int i)            // ✓
+```
+
+用了模板，**所有"元素类型"出现的地方都要换 `T`**：`data`、`push_back` 参数、`new T[cap]`、`operator[]`。
+
+### 一个报错连锁的典型案例
+
+他把 `MyVector& operator=(const Myvector& v)` 里的类名写成小写，结果报了三条错：
+
+```
+error: 'Myvector' was not declared ...            ← 真正的原因
+error: request for member 'sz' in 'v', which is of non-class type 'const int'
+error: request for member 'data' in 'v', which is of non-class type 'const int'
+```
+
+GCC 的 error recovery 把"不认识的类型"当成 `int`，于是 `v` 变成 `const int`，后面所有 `v.xxx` 都跟着报。
+
+**规则：只读第一条 error。** 第一条是根因，后面常常是陪葬品；盯着最后一条改会越改越乱。
+
+@@CB:1116-myvector-blind.cpp@@
+
+### 闭卷重写要记下来的一句话
+
+> **空着的地方才是真实水平。** 能默写出来的，才是真的会；靠提示写出来的，只是"认得"。
 """)
 
 # ---------------------------------------------------------------- 5.95 · 手写 LinkedList
