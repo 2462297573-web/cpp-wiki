@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -5556,6 +5556,170 @@ if (head == nullptr) tail = nullptr;    // ✓
 | 无输出直接崩 | 空指针解引用；崩溃时 `cout` 缓冲区会丢，要结合退出码判断 |
 """)
 
+# ---------------------------------------------------------------- 5.99 · 继承与多态
+page(
+    id="inherit", short="继承与多态", title="继承与多态入门（B 轨 #1）：从 0/0 到 12.57",
+    subtitle="2026-11-17：向上转型、静态绑定、virtual、虚析构、对象切片。",
+    tags=["类", "继承", "多态", "虚函数"], date="11.17",
+    files=["1117-oop-inherit.cpp"],
+    body="""
+## 一句话动机
+
+想写"一个循环处理所有图形"：`Shape* arr[2]` 里放 `Circle` 和 `Rect`，循环里 `arr[i]->area()`。结果全打印 `0`——这一课就是解开这个 `0`。
+
+## 继承：`is-a`
+
+```cpp
+class Shape {                       // 基类
+protected:                          // 派生类能访问、外部不能
+    string name;
+public:
+    Shape(string n) : name(n) {}
+    virtual double area() { return 0; }
+    string getName() { return name; }
+};
+
+class Circle : public Shape {       // Circle 是一种 Shape
+    double radius;
+public:
+    Circle(double r) : Shape("circle"), radius(r) {}   // 先构造基类部分
+    double area() override { return 3.14159 * radius * radius; }
+};
+```
+
+| 语法 | 含义 |
+| --- | --- |
+| `: public Shape` | 公有继承（最常用，"是一种"） |
+| `: Shape("circle")` | 构造派生类时**先构造基类部分**，把 `"circle"` 传给 `Shape(string)` |
+| `protected` | 派生类能碰，外部不能 |
+| `override` | 明确声明"我在覆盖基类虚函数"，写错会编译报错（推荐写） |
+
+**构造/析构顺序**：基类先构造 → 派生类后构造；析构**反过来**（派生先、基类后）。
+
+## 向上转型：派生 → 基，自动允许
+
+```cpp
+Circle c(2.0);
+Shape* p = &c;      // ✓ 自动转换
+Shape& r = c;       // ✓
+// Circle* q = &shape;   // ✗ 反过来不行
+```
+
+## 为什么必须用指针（或引用）
+
+```cpp
+Shape* arr[2];
+arr[0] = new Circle(2.0);
+arr[1] = new Rect(3.0, 4.0);
+```
+
+两个实测原因：
+
+**① 大小不同，装不进同一个数组**
+
+```
+sizeof(Shape) = 32   sizeof(Circle) = 40   sizeof(Rect) = 48
+```
+
+数组要求元素大小一致、连续存放；指针统一 8 字节，指哪里都行。
+
+**② 直接存对象会发生"对象切片"**
+
+```cpp
+Circle c(2.0);
+Shape s = c;          // 只拷 Shape 那部分
+c.area();             // 12.5664
+s.area();             // 0      ← radius 被切掉了
+sizeof(s);            // 32（不是 40）
+```
+
+派生类独有的成员被截断，多态直接失效。
+
+## 静态绑定：那个 `0` 的来源
+
+```cpp
+arr[i]->area();       // arr[i] 的【声明类型】是 Shape*
+```
+
+没有 `virtual` 时，编译器**只看声明类型**，直接生成"调用 `Shape::area()`"——这叫**静态绑定**。指针实际指向 Circle 也改变不了它。
+
+Circle 里也写了 `area()`，那叫**隐藏（hiding）**，不是覆盖：
+
+| 调用方式 | 调的是谁 |
+| --- | --- |
+| `Circle c; c.area();` | `Circle::area()` → 12.57 |
+| `Shape* p = &c; p->area();` | **`Shape::area()`** → 0 |
+
+## `virtual`：改成运行期决定
+
+```cpp
+class Shape {
+public:
+    virtual double area() { return 0; }    // ← 加这两个字母
+};
+```
+
+| | 没有 `virtual` | 有 `virtual` |
+| --- | --- | --- |
+| 何时决定调谁 | **编译期**（看静态类型） | **运行期**（看实际对象） |
+| 结果 | `0 0` | `12.5664 12` |
+
+机制：每个有虚函数的类有一张**虚函数表（vtable）**，每个对象里藏一个指针指向它。`p->area()` 变成"顺指针查表再跳"。**代价**：每个对象多 8 字节 + 一次间接寻址。
+
+## 有虚函数，就要虚析构
+
+```cpp
+Shape* p = new Circle(2.0);
+delete p;
+```
+
+| 析构 | 打印 |
+| --- | --- |
+| 非 virtual | `~Shape`（**`~Circle` 被跳过 → 泄漏**） |
+| `virtual ~Shape()` | `~Circle` → `~Shape`（顺序正确） |
+
+**为什么**：`delete p` 也是"通过基类类型调用函数"，同样需要动态绑定。
+
+## 一个对象为什么能析构两次
+
+`Circle` 对象在内存里是两部分拼起来的：
+
+```
+┌─────────────┐
+│ Shape 部分    │ name
+├─────────────┤
+│ Circle 部分   │ radius
+└─────────────┘
+```
+
+一次 `delete` 做三件事：① 调 `~Circle()`；② `~Circle()` 结束时编译器自动调 `~Shape()`；③ 释放整块内存（只释放一次）。
+
+> **不是"析构两个对象"，是"一个对象里的两部分各析构一次"。**
+
+## 析构函数里该写什么
+
+| 类里有没有"借来的资源" | 析构要写什么 |
+| --- | --- |
+| 只有 `int` / `double` / `string` | **可以不写**（默认析构够用） |
+| `new` 过内存（`MyVector` 的 `data`） | `delete[] data` |
+| 链表节点 | 遍历 `delete` |
+| 文件 / 锁 | 关文件 / 解锁 |
+
+**分工**：析构函数管"**归还借来的东西**"，`delete` 管"**拆掉自己的壳**"（壳是编译器拆的）。
+
+## 踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| 循环里 `area()` 全是 0 | 没有 `virtual`，静态绑定调了基类版本 |
+| `Shape s = circle;` 后面积变 0 | 对象切片，派生类成员被截断 |
+| 加了 virtual 却缺虚析构 | 基类指针 `delete` 时派生类析构不执行 → 资源泄漏 |
+
+## 他写的实验代码
+
+@@CB:1117-oop-inherit.cpp@@
+""")
+
 # ---------------------------------------------------------------- 6 · 文件与项目
 page(
     id="file", short="文件读写", title="文件读写",
@@ -8137,7 +8301,7 @@ CHAPTERS = [
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
-    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "api"]},
+    {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
