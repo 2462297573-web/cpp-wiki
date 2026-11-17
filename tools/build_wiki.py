@@ -118,6 +118,7 @@ page(
 | 11.13 | A 型日 5 题 4/5（图的 BFS/DFS 对照、选择排序全对；`insert` 收迭代器忘了）；**W3 上半**：数组栈 + 括号匹配 6 组全过；**第一次用模板**：`Stack<T>` 同时支持 `int` 和 `char` | `top` = 下一个空位（`peek` 用 `top-1`）/ 空栈三种处理（哨兵 / 契约 / `assert`）/ 括号匹配靠"最近的左括号=栈顶" / 模板把类型变参数、类模板必须写 `Stack<int>`、类外定义要 `template` + `Stack<T>::` |
 | 11.14 | C 型日：5 题 4/5（回溯两问、`insert` 迭代器都答对；`insert` 不覆盖仍错）；**W3 收官**：循环队列（取模/假溢出/`count` 判满/`printAll` 公式）+ 链表队列（`head`+`tail`、`tail` 重置陷阱）+ 用自己的队列跑 BFS（`0 1 1 2 3`） | `rear=(rear+1)%100` 解决假溢出 / 空和满不能用 `front==rear` 区分 / `head==tail` 判空是错的 / `tail == nullptr` 是坑（应为赋值）/ 自己实现过容器，BFS 就不再是黑盒 |
 | 11.16 | A 型日（补 11-15 漏掉的复习）5 题 4.5/5（`insert`/`emplace` 不覆盖**终于答对**，规则卡生效）；**闭卷重写 `MyVector` 第一次**：结构与深拷贝全默写出来，漏 `explicit`/`const`/`operator=`（提示后补对）；额外把类模板化 | 类模板必须 `MyVector<int>` / 用了模板所有元素类型都要换 `T`（`operator[]` 易漏）/ `explicit` 的真实效果（`n = 5` 报错）/ **只读第一条 error**（拼错类名会连锁报三条） |
+| 11.17 | B 型日 5 题 **5/5**（二分、哈希表、位运算、const 对象、`substr` 全对——10-31 之后第一次满分）；**W4 非递归遍历**：中序 + 前序都用他自己的模板栈跑通（`1 2 3 4 5 6` / `4 2 1 3 6 5`） | 非递归中序是三段（压左链 / 弹+打印 / 转右），转左会输出 `1 2 1 4 1 2 1` / 前序先压右后压左 / 递归三种只差一行、非递归结构完全不同 / 模板里下标计数永远是 `int`，只有元素类型是 `T` |
 
 @@STATS@@
 
@@ -7661,6 +7662,115 @@ cur.pop_back();        // ③ 撤销 ← "回溯"的名字来源
 LeetCode 46 全排列、77 组合、78 子集、39 组合总和、200 岛屿数量、51 N 皇后——**都是"选 → 递归 → 撤销"**。
 """)
 
+# ---------------------------------------------------------------- 7.93 · 二叉树非递归遍历
+page(
+    id="treeiter", short="非递归遍历", title="二叉树的非递归遍历：用栈手动模拟递归",
+    subtitle="2026-11-17：中序（一路向左压栈）与前序（压右后左），他用自己的模板栈跑通。",
+    tags=["二叉树", "栈", "递归", "迭代"], date="11.17",
+    files=["1117-treenode.cpp"],
+    body="""
+## 递归 vs 非递归：本质差别
+
+| | 递归版 | 非递归版 |
+| --- | --- | --- |
+| 三种遍历差多少 | **只差一行**（打印语句放在前/中/后） | **结构完全不同** |
+| 为什么 | 系统栈负责记住"回来之后干什么"，打印时机由语句位置决定 | 你要自己决定"何时压栈、何时打印"，代码结构就跟着顺序变 |
+
+递归版三种遍历，同一个骨架只换一行：
+
+```cpp
+void trav(TreeNode* r) {
+    if (!r) return;
+    cout << r->val;      // ← 前序
+    trav(r->left);
+    cout << r->val;      // ← 中序
+    trav(r->right);
+    cout << r->val;      // ← 后序
+}
+```
+
+| 遍历 | 顺序 |
+| --- | --- |
+| 前序 | 根 → 左 → 右 |
+| 中序 | 左 → 根 → 右 |
+| 后序 | 左 → 右 → 根 |
+
+## 中序：三段循环
+
+```cpp
+void inorderIterative(TreeNode* root) {
+    Stack<TreeNode*> st;
+    TreeNode* curr = root;
+    while (curr != nullptr || !st.empty()) {
+        while (curr != nullptr) {      // ① 一路向左，全部压栈
+            st.push(curr);
+            curr = curr->left;
+        }
+        curr = st.peek();              // ② 弹出最左的那个
+        st.pop();
+        cout << curr->val << " ";      // ② 访问它的【值】
+        curr = curr->right;            // ③ 转向右子树
+    }
+}
+```
+
+**为什么第 ③ 步必须转右**：中序是「左 → 根 → 右」。① 已把整条左链压栈，弹出的是"最左节点"——它的左子树处理完了，接着访问它自己，下一步就该处理**右子树**。
+
+**如果写成转左**：会回到刚处理完的左子树，同一节点被反复压栈 → 输出变成 `1 2 1 4 1 2 1`（他实际跑出来的就是它）。
+
+## 前序：不用一路压到底
+
+```cpp
+void preorderIterative(TreeNode* root) {
+    Stack<TreeNode*> st;
+    if (root != nullptr) st.push(root);
+    while (!st.empty()) {
+        TreeNode* p = st.peek();
+        st.pop();
+        cout << p->val << " ";                       // 一弹就打印（根最先）
+        if (p->right != nullptr) st.push(p->right);  // 先压右
+        if (p->left  != nullptr) st.push(p->left);   // 后压左 → 左先出
+    }
+}
+```
+
+**关键**：栈后进先出，所以**先压右、后压左**，弹出顺序才是"左先于右"。
+
+他的观察：「前序不是一次到底，而是分层处理」——对。中序要"先钻到最左"，前序是"取一个、打印、把两个孩子排队"。
+
+## 后序最难（留待以后）
+
+要"根最后"，两条路：① 双栈；② 按"根右左"遍历再**整体反转**。都比前两种绕。
+
+## 验证
+
+树：
+
+```
+        4
+       / \\
+      2   6
+     / \\  /
+    1  3 5
+```
+
+| 遍历 | 结果 |
+| --- | --- |
+| 中序（非递归） | `1 2 3 4 5 6` |
+| 前序（非递归） | `4 2 1 3 6 5` |
+
+@@CB:1117-treenode.cpp@@
+
+## 他踩的坑（都很典型）
+
+| 现象 | 原因 |
+| --- | --- |
+| 压进去立刻 `pop`、`cout << st.peek()` 打印指针 | 非递归中序是**三段**（压左链 / 弹+打印 / 转右），不是四行堆在一个循环体里 |
+| 输出 `1 2 1 4 1 2 1` | 最后一步写成 `curr = curr->left`（应 `->right`）→ 处理过的节点被反复压栈 |
+| `invalid conversion from 'int' to 'TreeNode*'`、`array subscript is not an integer` | 模板 `Stack` 里 `T top;`（下标写成了元素类型 `T`）+ `int peek()`（返回类型写死 `int`）→ **下标/计数永远是 `int`，只有元素类型是 `T`** |
+| 模板必须写尖括号 | `Stack<TreeNode*> st;`，不能 `Stack st;` |
+""")
+
 # ---------------------------------------------------------------- 8 · 理论课笔记
 # 这一章是 10.6 理论课的课堂笔记，内容放在 course/ 目录里：一个 .md 一页。
 # 文件第一行的「# 标题」是页面标题，紧跟的 <!--sub: ... --> 是副标题。
@@ -8029,7 +8139,7 @@ CHAPTERS = [
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
-    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack"]},
+    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
     {"id": "c10", "title": "10 · 附录与存档", "pages": ["todo"] + QA_ARCHIVE + QA_OTHER},
