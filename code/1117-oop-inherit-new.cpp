@@ -24,8 +24,8 @@ class Rect : public Shape {
 public:
     Rect(double a, double b) : Shape("rect"), w(a), h(b) {}
     double area() { return w * h; }
+    ~Rect(){cout<<"~Rect"<<endl;}
 };
-
 class Triangle : public Shape{
     double b,h;
     public:
