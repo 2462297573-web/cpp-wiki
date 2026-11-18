@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -5561,7 +5561,7 @@ page(
     id="inherit", short="继承与多态", title="继承与多态入门（B 轨 #1）：从 0/0 到 12.57",
     subtitle="2026-11-17：向上转型、静态绑定、virtual、虚析构、对象切片。",
     tags=["类", "继承", "多态", "虚函数"], date="11.17",
-    files=["1117-oop-inherit.cpp"],
+    files=["1117-oop-inherit.cpp", "1117-oop-inherit-new.cpp"],
     body="""
 ## 一句话动机
 
@@ -5718,6 +5718,63 @@ delete p;
 ## 他写的实验代码
 
 @@CB:1117-oop-inherit.cpp@@
+
+## 11-18 补：纯虚函数与抽象类
+
+```cpp
+class Shape {
+public:
+    virtual double area() = 0;      // ← 纯虚函数：基类不实现
+    virtual ~Shape() {}             // 有虚函数就要虚析构
+};
+```
+
+| 写法 | 含义 |
+| --- | --- |
+| `virtual double area() = 0;` | **纯虚函数**：只声明，派生类必须实现 |
+| 含纯虚函数的类 | **抽象类（abstract class）**，不能创建对象 |
+| `Shape s("x");` | ✗ `cannot declare variable to be of abstract type` |
+| `Shape* p = new Circle(2.0);` | ✅ 指针/引用可以用 |
+| `new Shape(...)` | ✗ 那也是在创建对象 |
+
+**为什么抽象类也要虚析构**：派生类析构完总会去调基类析构；基类指针 `delete` 时若不动态绑定，派生类那部分就不析构。
+
+### 抽象类不能建对象，但可以建指针
+
+编译器禁止的是"**造一个 Shape 对象**"（有函数没实现，是残缺的）；`Shape*` 只是 8 字节地址，不需要对象完整。**抽象类天生只能通过指针或引用使用**——这正是多态的用法。
+
+### 三个继承实验的实测输出
+
+```cpp
+Shape* arr[2];
+arr[0] = new Circle(2.0);
+arr[1] = new Rect(3.0, 4.0);
+for (...) cout << arr[i]->getName() << " " << arr[i]->area() << endl;
+for (int i = 0; i < 2; i++) delete arr[i];
+
+Triangle t(3, 4);            // 栈上的局部对象
+cout << t.area() << endl;    // 6
+```
+
+```
+circle 12.5664
+rect 12
+~Circle       ← delete arr[0]（Circle 有自定义析构）
+~Shape
+~Shape        ← delete arr[1]（Rect 没有自定义析构，只剩基类的）
+6
+~Triangle     ← main 结束，栈对象 t 自动析构
+~Shape
+```
+
+| 对象怎么创建 | 何时析构 |
+| --- | --- |
+| 局部对象 `Triangle t(...)` | **离开作用域**（`main` 的 `}`）自动析构 |
+| `new` 出来的 | 必须 `delete` 才析构 |
+
+**"打印完就析构"是错觉**——析构的触发点是作用域结束，只是恰好排在最后一句打印之后。
+
+@@CB:1117-oop-inherit-new.cpp@@
 """)
 
 # ---------------------------------------------------------------- 6 · 文件与项目
