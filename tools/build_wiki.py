@@ -120,6 +120,7 @@ page(
 | 11.16 | A 型日（补 11-15 漏掉的复习）5 题 4.5/5（`insert`/`emplace` 不覆盖**终于答对**，规则卡生效）；**闭卷重写 `MyVector` 第一次**：结构与深拷贝全默写出来，漏 `explicit`/`const`/`operator=`（提示后补对）；额外把类模板化 | 类模板必须 `MyVector<int>` / 用了模板所有元素类型都要换 `T`（`operator[]` 易漏）/ `explicit` 的真实效果（`n = 5` 报错）/ **只读第一条 error**（拼错类名会连锁报三条） |
 | 11.17 | B 型日 5 题 **5/5**（二分、哈希表、位运算、const 对象、`substr` 全对——10-31 之后第一次满分）；**W4 非递归遍历**：中序 + 前序都用他自己的模板栈跑通（`1 2 3 4 5 6` / `4 2 1 3 6 5`） | 非递归中序是三段（压左链 / 弹+打印 / 转右），转左会输出 `1 2 1 4 1 2 1` / 前序先压右后压左 / 递归三种只差一行、非递归结构完全不同 / 模板里下标计数永远是 `int`，只有元素类型是 `T` |
 | 11.18 | 理论课整理（字符数组/指针数组/动态内存 9 点）+ 5 题验收 2.5/5；**B 轨 #2** 纯虚函数与抽象类（Shape 抽象化 + Triangle）；**闭卷模拟考第一次 90 分**（题 1 满分、题 3 前四问对，题 2 卡在静态成员三件套，考后补对） | 常量区只读（p[0]='H' 直接崩，退出码 0xC0000005）/ A=65、a=97 / delete[] 必须用 new 返回的原值 / cout << char* 打的是字符串不是地址 / **静态数据成员三件套**（类内声明 + 类外定义 + 静态函数） |
+| 11.19 | 5 题 **5/5**（静态成员、抽象类、可写性全对）；**W4 收尾**：后序非递归双栈 `1 3 2 5 6 4`（三层遍历通关）；**B 轨 #3** `operator<<`（Counter + MyVector<int> + MyVector<string>） | 只读看"指向的内存"不看指针类型 / 后序双栈属"工具箱"技巧（记触发条件，别指望推导）/ `operator<<` 必须非成员（左边是 cout）/ 重载看参数类型、模板按 T 各实例化 / **一次只给一个新词** | 
 
 @@STATS@@
 
@@ -4637,6 +4638,99 @@ int main() {
 | 属于谁 | 那个函数（全程一份） | **整个类**（所有对象共享一份） |
 | 怎么初始化 | 就地 `= 0` | **类内声明 + 类外定义** |
 | 谁能访问 | 只有那个函数 | 所有对象 + 类名 `Counter::total` |
+
+## 11-19 补：运算符重载 `operator<<`（让自己的类能被 `cout` 打印）
+
+### 问题
+
+```cpp
+MyVector<int> v;
+cout << v;        // ✗ no match for 'operator<<'
+```
+
+`cout << v` 要求存在函数 `operator<<(ostream&, MyVector<int>)`，标准库不会为你的类写。
+
+### 为什么必须是**非成员**函数
+
+```cpp
+cout << v;        // 等价于 operator<<(cout, v)
+//                            ↑ 左边是 cout，不是 v
+```
+
+做成成员函数就变成 `v << cout`——**顺序反了**。所以只能写成类外的自由函数：
+
+```cpp
+ostream& operator<<(ostream& os, const Counter& c) {
+    os << "Counter(" << c.get() << ")";
+    return os;
+}
+```
+
+### 四个细节
+
+| 细节 | 为什么 |
+| --- | --- |
+| 返回 `ostream&` | 支持链式 `cout << a << b`；`(cout << a)` 的结果必须还是 `cout` |
+| 参数 `ostream& os` 是引用 | `ostream` **不可拷贝**，按值传递编译不过 |
+| 参数 `const Counter&` | 打印不该改对象；加了才能打印 const 对象 |
+| 写在类外 | 见上（左边是 `cout`） |
+
+### 访问私有成员：getter 或 `friend`
+
+```cpp
+// ① 用 getter（推荐给初学者，他用的这条，无需 friend）
+ostream& operator<<(ostream& os, const Counter& c) {
+    return os << "Counter(" << c.get() << ")";
+}
+
+// ② friend：类里加一行授权，函数里就能直接写 c.count
+class Counter {
+    friend ostream& operator<<(ostream&, const Counter&);
+    int count;
+};
+```
+
+`friend` 只是"被授权访问"的**非成员**函数，不是成员。
+
+### 类模板的版本
+
+```cpp
+template <typename T>
+ostream& operator<<(ostream& os, const MyVector<T>& v) {
+    os << "[";
+    for (int i = 0; i < v.size(); i++) {
+        if (i > 0) os << ", ";
+        os << v[i];                    // ← v 是 const，自动调用 const 版 operator[]
+    }
+    return os << "] (size=" << v.size() << ", capacity=" << v.capacity() << ")";
+}
+```
+
+**必须写在类定义之后**（`MyVector` 得先存在）。
+
+### 为什么不冲突：函数重载
+
+**签名 = 函数名 + 参数类型列表**（返回类型不参与）。
+
+| 情况 | 结果 |
+| --- | --- |
+| 名字同、**参数类型不同** | ✅ **重载**，各自独立 |
+| 名字同、参数类型也相同 | ❌ 重复定义 |
+| 只有返回类型不同 | ❌ 重复定义（11-10 踩过：两个 `operator[]`） |
+
+模板那一层：`MyVector<int>` 和 `MyVector<string>` 出现时，编译器**各实例化一份具体函数**——真的存在两个不同函数，自然不冲突。
+
+> 模板 = 图纸；`MyVector<int>` 出现才"造"出一个具体版本。
+
+### 实测输出
+
+```
+Counter(2)
+[1, 2, 3] (size=3, capacity=4)
+[a, b] (size=2, capacity=4)
+```
+
+@@CB:1119-oplt.cpp@@
 """)
 
 # ---------------------------------------------------------------- 5.5 · 接口清单
@@ -5629,7 +5723,7 @@ page(
     id="inherit", short="继承与多态", title="继承与多态入门（B 轨 #1）：从 0/0 到 12.57",
     subtitle="2026-11-17：向上转型、静态绑定、virtual、虚析构、对象切片。",
     tags=["类", "继承", "多态", "虚函数"], date="11.17",
-    files=["1117-oop-inherit.cpp", "1117-oop-inherit-new.cpp"],
+    files=["1117-oop-inherit.cpp", "1117-oop-inherit-new.cpp", "1119-oplt.cpp"],
     body="""
 ## 一句话动机
 

@@ -63,6 +63,25 @@ void preorderIterative(TreeNode* root) {
     cout<<endl;
 }
 
+void postorderIterative(TreeNode* root){
+    Stack<TreeNode*> s1,s2;
+    if (root != nullptr) s1.push(root);
+    while (!s1.empty()) {
+        TreeNode* p = s1.peek();
+        s1.pop();
+        s2.push(p);        
+        if (p->left  != nullptr) s1.push(p->left);   
+        if (p->right != nullptr) s1.push(p->right);   
+        
+    }
+    while(!s2.empty()){
+        TreeNode* p=s2.peek();
+        s2.pop();
+        cout<<p->val<<" ";
+    }
+    cout<<endl;
+}
+
 int main(){
     TreeNode v(4);                     // 对象（栈上）
 v.left  = new TreeNode(2);         // 对象用 . 取成员
@@ -72,4 +91,5 @@ v.left->right = new TreeNode(3);
 v.right->left = new TreeNode(5);
 inorderIterative(&v);              // 传地址
 preorderIterative(&v);
+postorderIterative(&v);
 }
