@@ -121,6 +121,7 @@ page(
 | 11.17 | B 型日 5 题 **5/5**（二分、哈希表、位运算、const 对象、`substr` 全对——10-31 之后第一次满分）；**W4 非递归遍历**：中序 + 前序都用他自己的模板栈跑通（`1 2 3 4 5 6` / `4 2 1 3 6 5`） | 非递归中序是三段（压左链 / 弹+打印 / 转右），转左会输出 `1 2 1 4 1 2 1` / 前序先压右后压左 / 递归三种只差一行、非递归结构完全不同 / 模板里下标计数永远是 `int`，只有元素类型是 `T` |
 | 11.18 | 理论课整理（字符数组/指针数组/动态内存 9 点）+ 5 题验收 2.5/5；**B 轨 #2** 纯虚函数与抽象类（Shape 抽象化 + Triangle）；**闭卷模拟考第一次 90 分**（题 1 满分、题 3 前四问对，题 2 卡在静态成员三件套，考后补对） | 常量区只读（p[0]='H' 直接崩，退出码 0xC0000005）/ A=65、a=97 / delete[] 必须用 new 返回的原值 / cout << char* 打的是字符串不是地址 / **静态数据成员三件套**（类内声明 + 类外定义 + 静态函数） |
 | 11.19 | 5 题 **5/5**（静态成员、抽象类、可写性全对）；**W4 收尾**：后序非递归双栈 `1 3 2 5 6 4`（三层遍历通关）；**B 轨 #3** `operator<<`（Counter + MyVector<int> + MyVector<string>） | 只读看"指向的内存"不看指针类型 / 后序双栈属"工具箱"技巧（记触发条件，别指望推导）/ `operator<<` 必须非成员（左边是 cout）/ 重载看参数类型、模板按 T 各实例化 / **一次只给一个新词** | 
+| 11.20 | 5 题 3.5/5（6 项到期：DFS/判环/回溯/map/分区/存储期）；**W5 哈希表首版跑通**（ASCII 求和取模 + 链地址法，`9 1 -1`） | 状态重复 = 进入周期，永远不会出现新东西 / `unordered_map` 不排序、允许重复的是 `multimap` / 静态局部变量活到程序结束 / 指针对"指向"不"创建"（`new` 才创建）/ `(int)size()` 只为消 `size_t` 与 `int` 的警告 | 
 
 @@STATS@@
 
@@ -8154,6 +8155,126 @@ void preorderIterative(TreeNode* root) {
 | 模板必须写尖括号 | `Stack<TreeNode*> st;`，不能 `Stack st;` |
 """)
 
+# ---------------------------------------------------------------- 7.94 · 哈希表
+page(
+    id="hashmap", short="哈希表", title="哈希表：数组 + 取模 + 链地址法（W5 实战）",
+    subtitle="2026-11-20：为什么 unordered_map 是「乱」的却很快——自己写一个。",
+    tags=["哈希表", "链表", "数组", "数据结构"], date="11.20",
+    files=["1120-hashMap.cpp"],
+    body="""
+## 一句话原理
+
+**数组按下标访问是 `O(1)` 的**，只要能把"键"变成"下标"，找键就是 `O(1)`。
+
+```
+key = "apple"  →  [哈希函数]  →  一个整数  →  % 10  →  下标 3  →  buckets[3]
+```
+
+## 哈希函数与"冲突"
+
+```cpp
+int hashIndex(string k) {
+    int sum = 0;
+    for (int i = 0; i < (int)k.size(); i++) sum += k[i];   // char 自动当 int 用 = ASCII
+    return sum % 10;
+}
+```
+
+冲突有两个来源：
+
+| 来源 | 由谁决定 |
+| --- | --- |
+| 两个不同的键算出**相同的哈希值** | 哈希函数（算法碰撞） |
+| 哈希值不同，但 `% 10` 相同（13 和 23） | **格子数 N** |
+
+> 哈希函数决定"哈希值"，格子数决定"落到哪个桶"。两边都可能撞。
+
+## 冲突怎么解决：把"格子"变成"一串"
+
+**链地址法（separate chaining）**：每个桶存**链表头**，冲突的键挂在同一条链上。
+
+```
+buckets[0] → nullptr
+buckets[1] → [cat:3] → [dog:7] → nullptr
+buckets[3] → [apple:5] → [ant:1] → nullptr
+```
+
+查找：算下标 → 沿链**逐个比较 key** → 找到返回 / 走到 `nullptr` 返回 -1。
+
+**代价**：正常情况下每条链很短（平均长度 ≈ 元素数 ÷ 桶数），仍接近 `O(1)`；但如果所有键都落在同一个桶，就退化成 `O(n)`。
+
+## 桶数量与负载因子
+
+| 桶数 | 冲突 | 查找 | 内存 |
+| --- | --- | --- | --- |
+| 太少（10 个桶放 1000 个键） | 每条链 100 长 | 退化成 `O(n)` | 省 |
+| 太多（10000 个桶放 10 个键） | 几乎不冲突 | `O(1)` | 浪费（每桶 8 字节） |
+
+真实实现用**负载因子 = 元素数 ÷ 桶数**动态调整，`unordered_map` 默认阈值约 1.0：超过就**扩容 + 重新哈希**（桶数翻倍、取质数、每个元素重算下标）。这比 `MyVector` 扩容代价大：**要重新计算每个键的位置**。
+
+## 完整代码（他写的）
+
+@@CB:1120-hashMap.cpp@@
+
+## `put` 的三种情况
+
+| 情况 | 怎么做 |
+| --- | --- |
+| `buckets[idx] == nullptr` | 格子空 → 直接 `buckets[idx] = new Node(k, v)` |
+| 链上有节点，但没有这个 key | 头插 `buckets[idx] = new Node(k, v, buckets[idx])`；或走尾插 |
+| 链上已有这个 key | 改 `value` 后**直接 return**（不新建节点） |
+
+**顺序很重要**：先算下标 → **沿链查重** → 找到就改值 → 没找到才插。
+
+## `Node* n = nullptr` 到底是什么
+
+```cpp
+Node(string k, int v, Node* n = nullptr) : key(k), value(v), next(n) {}
+```
+
+| 部分 | 含义 |
+| --- | --- |
+| `Node*` | 类型：能存一个 Node 地址的指针 |
+| `n` | 构造函数的**参数**（局部变量，8 字节） |
+| `= nullptr` | 参数的**默认值**（不传就用它） |
+| `next(n)` | 用 `n` 的值初始化成员 `next` |
+
+**指针只"指向"，不"创建"**：
+
+```cpp
+Node a("apple", 5);                  // 1 个节点，a.next = nullptr
+Node b("ant", 1, &a);                // 1 个节点，b.next = &a（指向已存在的 a）
+Node* c = new Node("dog", 7, &b);    // 1 个新节点，c->next = &b
+```
+
+三次一共 3 个节点，不是 6 个。`new` 只在写 `new` 的时候发生。
+
+## `(int)k.size()` 为什么需要
+
+| 类型 | `size()` 返回 | `i < size()` 有警告吗 |
+| --- | --- | --- |
+| `std::string` / `std::vector` | **`size_t`**（无符号） | ⚠️ 有（`-Wsign-compare`） |
+| 自己写的 `MyVector` / `LinkedList` | `int` | ✅ 没有 |
+
+`(int)` 是强制类型转换，只为消除警告，不影响功能。
+
+## 他踩的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `cannot be overloaded with 'int HashMap::get(std::string)'` | 类里**先声明**（`int get(string k);`）**又定义**（`int get(string k) { ... }`）→ 重复。单文件练习：**类内直接定义**即可 |
+| `invalid operands to binary %` | `k % 10` 里的 `k` 是 `string`，不能取模 → 先求和得到整数 |
+| 运行必崩（解引用空指针） | `while (p != nullptr) {...}` 结束后 `p` 一定是 `nullptr`，还写 `p->value = v` → 应该 `new Node` 挂上去 |
+| `undefined reference to 'HashMap::HashMap()'` | 构造函数只写了声明，没有函数体（11-12 踩过同一个） |
+
+## 实测
+
+```
+put("apple",5) → put("ant",1) → put("apple",9)（覆盖）
+输出：9 1 -1
+```
+""")
+
 # ---------------------------------------------------------------- 8 · 理论课笔记
 # 这一章是 10.6 理论课的课堂笔记，内容放在 course/ 目录里：一个 .md 一页。
 # 文件第一行的「# 标题」是页面标题，紧跟的 <!--sub: ... --> 是副标题。
@@ -8522,7 +8643,7 @@ CHAPTERS = [
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "project", "multifile"]},
-    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter"]},
+    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
     {"id": "c10", "title": "10 · 附录与存档", "pages": ["todo"] + QA_ARCHIVE + QA_OTHER},
