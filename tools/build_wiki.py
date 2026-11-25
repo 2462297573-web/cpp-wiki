@@ -8506,7 +8506,7 @@ page(
     id="debug", short="调试手册", title="调试手册：读报错 + 退出码 + gdb",
     subtitle="2026-11-23 起正式立专题：调试上的坑出现了五次以上，逐条收口。",
     tags=["调试", "报错", "gdb", "环境"], date="11.23",
-    files=["1123-linkedlist-blind.cpp"],
+    files=["1123-linkedlist-blind.cpp", "1125-debug2.cpp"],
     body="""
 ## 一条铁律
 
@@ -8624,6 +8624,56 @@ undefined reference to `std::cout'
 ## 七、他盲写的版本（保留作对照）
 
 @@CB:1123-linkedlist-blind.cpp@@
+
+## 八、调试课 #2：一段代码藏 5 个错（11-25）
+
+练习文件：`1125-debug2.cpp`。规则：**不先读代码找错**，直接编译，让编译器说；一次只改一处，改完重编。
+
+@@CB:1125-debug2.cpp@@
+
+### 4 条编译错（编译器一次给出）
+
+| # | 报错 | 真因 | 改法 |
+| --- | --- | --- | --- |
+| 1 | `'int Counter::get()' cannot be overloaded with 'int Counter::get()'` | 同名同参数写了两次；返回类型不参与重载 | 删掉一个 |
+| 2 | `expected ';' before '}' token` | `void inc() { count++ }` 少了分号 | 补 `;`（**报错行 ≠ 出错行**） |
+| 3 | `lvalue required as left operand of assignment`（`w[0] = 9;`） | `operator[]` 返回**值**（右值），给临时值赋值 | 改成 `int& operator[](int)` |
+| 4 | `request for member 'val' in 'p', which is of non-class type 'int*'` | 两层：`int` 没有 `val` 成员；且指针取成员要用 `->` | 用 `*p`（`int*`）或 `p->val`（`Node*`） |
+
+**他的表现**：#1 自己说清"返回类型不能作为重载依据"；#2 一眼看出；**#3 自己猜到"应该改成返回引用"**；#4 也定位到"p 不是类的对象"并给出 `*p`。
+
+### 第 5 条：修完 4 个才出现（链接期）
+
+```
+ld.exe: 1125-debug2.cpp:(.text+0x82): undefined reference to `add(int, int)'
+collect2.exe: error: ld returned 1 exit status
+```
+
+原因：`int add(int a, int b);` 只有**声明**，没有**定义**。补上函数体后输出 `1 3 5`。
+
+## 九、编译期 vs 链接期（他主动要求细讲）
+
+| 阶段 | 干什么 | 只需要 | 产物 |
+| --- | --- | --- | --- |
+| **编译** | 把**一个** `.cpp` 翻成机器码 | 函数**声明** | `.o` |
+| **链接** | 把所有 `.o` 和库拼成程序 | 函数**定义** | `.exe` |
+
+编译到 `add(1, 2)` 时生成的指令是 `call add`，但地址未知 → `.o` 里留一张**待办符号表**；链接器负责把待办和定义对上：
+
+```
+a.o 欠：add(int,int)  ⟶  b.o 提供：add(int,int)  ✅ → 填地址，出 exe
+a.o 欠：add(int,int)  ⟶  谁都没有               ❌ → undefined reference
+```
+
+| 报错 | 阶段 | 判断依据 |
+| --- | --- | --- |
+| `expected ';'` / `was not declared` / `cannot be overloaded` | 编译 | 带行号、语法/类型问题 |
+| `undefined reference to X` | **链接** | 查有没有实现、有没有把文件加进编译命令 |
+| `multiple definition of X` | **链接** | 查是否重复定义（常见：头文件里写函数体） |
+
+**为什么必须分两步**：编译一次只处理一个文件，**看不到别的文件**；`main.cpp` 当然不知道 `add` 的实现在哪，只能先"记账"，最后统一结算。
+
+**他的三文件工程就是例子**：`Student.h`（声明，编译期够用）+ `Student.cpp`（定义，链接期填坑）+ `main.cpp`（用）。忘了把 `Student.cpp` 加进编译命令 → `undefined reference to 'Student::Student()'`（11-12 遇到过同一个）。
 """)
 
 # ---------------------------------------------------------------- 8 · 理论课笔记
