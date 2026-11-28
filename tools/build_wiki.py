@@ -127,6 +127,8 @@ page(
 | 11.24 | 军训期第 1 天：只有 5 题（4.5/5）——读报错、数组 sizeof、越界是 UB、尾插一行；无主任务 | 报错只读第一条 / 缺分号报在下一行 / 越界是**未定义行为**（静默改相邻变量最危险），不是"卡死" / `sizeof(a)=20` vs `sizeof(p)=8` |
 | 11.25 | 军训期第 2 天：5 题 4.4/5（`string` 下标 3 处错，其余全对）+ **B 轨 #4：stringstream**（三练习全过） | `s.size()` 不含 `\0`、`s[s.size()]` 合法只读 / `for` 三段用分号 / `getline` 第三参数是分隔符 / `part` 是输出参数不用初始化 / 复用要 `str("")` + `clear()`（读到末尾才需要 clear）/ 评分算错一次（3.5 应为 4.4） |
 | 11.26 | 军训期第 3 天：5 题 4.5/5（两栈队列、构造抑制、链表反转四行、链接期判断全对；双指针写成"单指针走一半"）+ **调试课 #3**：三个运行期 bug（空 vector 下标 / 死循环 / 差一）全部自己定位修好 | 崩在 `stl_vector.h` 是"案发现场在库里"，用 CALL STACK 回自己的帧 / F10 不进函数、F11 进 / 死循环判据是"循环变量不变" / `_n < size()` 断言 = 下标越界 |
+| 11.27 | 军训期第 4 天：只有 5 题（3.5/5）——哈希 `put` 三情况、位运算全对；回文漏失败出口、`s[s.size()]` **第二次答错**（已标专项） | 判断类循环必须有失败出口 / `s[size()]` 合法只读返回 `\0` / 一个桶只装得下一个链头指针（不是"覆盖"）/ 题干出窄会导致答不全（我的问题） |
+| 11.28 | 军训期第 5 天：5 题 3/5（`at` vs `[]` 新学、`x&1` 判断奇偶、`m[word]++` 计数）+ **STL 算法与 lambda**（六函数 + 捕获 + 迭代器区间，输出全对） | lambda 捕获列表（`[]`/`[k]`/`[&]`）/ 比较器语义是"谁排前面"不是"是否交换" / `[begin, end)` 左闭右开、算法靠 `pred(*it)` 把元素喂给 lambda / 返回类型自动推导 / `[](int& x)` 才改得到原元素 |
 
 @@STATS@@
 
@@ -8749,6 +8751,183 @@ C: 2
 3. **`Assertion '_n < this->size()' failed` 一律理解成"下标越界"**。
 """)
 
+# ---------------------------------------------------------------- 7.95 · STL 算法与 lambda
+page(
+    id="stl", short="STL 算法 + lambda", title="STL 算法与 lambda：把 for 循环换成一行",
+    subtitle="2026-11-28：sort / find_if / count_if / accumulate / max_element / for_each，加上 lambda 的捕获与推导。",
+    tags=["STL", "算法", "lambda", "迭代器"], date="11.28",
+    files=["1128-stl.cpp"],
+    body="""
+## 一、为什么需要
+
+手写过的这些循环，都有现成的一行替代：
+
+| 手写 | 一行 |
+| --- | --- |
+| `for` 找最大值 | `max_element` |
+| `for` 求和 | `accumulate` |
+| `for` 数满足条件的个数 | `count_if` |
+| `for` 找第一个满足条件的 | `find_if` |
+| 自己写比较函数排序 | `sort` + lambda |
+
+**核心新东西只有一个：lambda**（前四个都要"传一个判断规则进去"）。
+
+## 二、lambda 的形态
+
+```cpp
+[](int x) { return x % 2 == 0; }
+└┬┘└─┬─┘ └────────┬────────┘
+捕获  参数        函数体
+```
+
+| 部分 | 作用 |
+| --- | --- |
+| `[]` **捕获列表** | 把**外面的变量**搬进来 |
+| `(参数)` | 调用方每次传进来的值 |
+| `{ ... }` | 函数体，返回类型由 `return` **自动推导** |
+
+### 捕获列表（最容易懵的一块）
+
+lambda 是"没有名字的小对象"，函数体里要用**外面的局部变量**就必须捕获；不写会报 `'threshold' is not captured`。
+
+```cpp
+int threshold = 5;
+find_if(v.begin(), v.end(), [threshold](int x) { return x > threshold; });
+//                            ↑ 把 threshold 抓进来
+```
+
+| 写法 | 意思 |
+| --- | --- |
+| `[]` | 什么都不抓（只用参数） |
+| `[k]` | 只抓 k，**按值**（拷贝，改不了外面） |
+| `[&k]` | 只抓 k，**按引用**（能改外面） |
+| `[&]` | 抓所有用到的，**按引用** |
+| `[=]` | 抓所有用到的，按值（少用） |
+
+**参数 vs 捕获**：
+
+| | 写在哪 | 谁提供 |
+| --- | --- | --- |
+| 参数 `(int x)` | 圆括号 | **调用方**（算法每次遍历传 `*it`） |
+| 捕获 `[threshold]` | 方括号 | **你自己**（定义那一刻从外面抓） |
+
+> `(int x)` 是"别人给你的"，`[threshold]` 是"你自己从家带出来的"。
+
+### 返回值类型不用写
+
+| lambda | 推导出的返回类型 |
+| --- | --- |
+| `[](int x){ return x % 2 == 0; }` | `bool` |
+| `[](int a, int b){ return a > b; }` | `bool` |
+| `[](int x){ cout << x; }` | `void` |
+
+## 三、六个函数（`<algorithm>`，`accumulate` 在 `<numeric>`）
+
+```cpp
+vector<int> v = {5, 2, 8, 1, 9, 4};
+
+// ① 降序排序（原地修改 v）
+sort(v.begin(), v.end(), [](int a, int b) { return a > b; });
+
+// ② 找第一个 > 5（返回【迭代器】）
+auto it = find_if(v.begin(), v.end(), [](int x) { return x > 5; });
+if (it != v.end()) cout << *it << endl;
+
+// ③ 数偶数个数（返回数字）
+int evenCount = count_if(v.begin(), v.end(), [](int x) { return x % 2 == 0; });
+
+// ④ 求和（第三个参数是【初值】）
+int sum = accumulate(v.begin(), v.end(), 0);
+
+// ⑤ 最大值（返回【迭代器】）
+auto mx = max_element(v.begin(), v.end());
+cout << *mx << endl;
+
+// ⑥ 对每个元素做点什么（无返回值）
+for_each(v.begin(), v.end(), [](int x) { cout << x * x << " "; });
+```
+
+| 函数 | 返回什么 |
+| --- | --- |
+| `find_if` / `max_element` / `min_element` | **迭代器**（要 `*it`；找不到返回 `v.end()`） |
+| `count_if` / `accumulate` | 数值 |
+| `sort` / `for_each` | 无（`sort` 原地改，`for_each` 看副作用） |
+
+## 四、`sort` 的比较器到底是什么意思
+
+**不是"a<b 就交换"**，而是回答：
+
+> **"a 应该排在 b 前面吗？"** 返回 `true` = 是。
+
+| 比较器 | 效果 |
+| --- | --- |
+| `[](int a, int b) { return a < b; }` | 小的在前 → **升序** |
+| `[](int a, int b) { return a > b; }` | 大的在前 → **降序** |
+
+交换动作是 `sort` 内部做的，你只负责"谁先谁后"。
+
+## 五、迭代器区间 `[begin, end)`
+
+```
+v = [ 5 | 2 | 8 | 1 ]
+     ↑               ↑
+   begin           end（指"最后一个元素的下一个位置"，不是元素！永远不解引用）
+```
+
+**为什么所有算法都传迭代器而不是容器**：
+
+| 好处 | 说明 |
+| --- | --- |
+| **通用** | 同一套算法能用于 `vector`、`list`、裸数组（`sort(a, a+n)`） |
+| **能只处理一部分** | `sort(v.begin(), v.begin()+3)` 只排前 3 个 |
+| **算法不需要知道容器怎么存** | 只按"下一个位置"走 |
+
+**为什么传迭代器就能处理元素**——算法内部就是这样的循环：
+
+```cpp
+int my_count_if(auto first, auto last, auto pred) {
+    int cnt = 0;
+    for (auto it = first; it != last; ++it)
+        if (pred(*it)) cnt++;      // ← 把当前元素当实参传给你的 lambda
+    return cnt;
+}
+```
+
+`pred(*it)` 就是"调用你的 lambda，实参 = 当前元素"。
+
+## 六、拷贝 vs 引用：改不改得到原元素
+
+```cpp
+for_each(v.begin(), v.end(), [](int x)  { x = 0; });   // ✗ v 不变（x 是副本）
+for_each(v.begin(), v.end(), [](int& x) { x = 0; });   // ✓ 全部置 0
+```
+
+和函数参数传值/传引用是同一件事。
+
+## 七、他写的代码与实测
+
+@@CB:1128-stl.cpp@@
+
+```
+9 8 5 4 2 1        ← sort 降序
+9                  ← find_if 第一个 > 5
+3                  ← evenCount
+29                 ← accumulate
+9                  ← max_element
+81 64 25 16 4 1    ← for_each 平方
+sum = 191          ← for_each + [&] 累加平方
+```
+
+## 八、踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| 排序结果变成升序 | 比较器写成 `a < b`（应 `a > b`） |
+| `evenCount` / `sum` 没有输出 | 算完没 `cout`（代码对，但看不见） |
+| `sum` 一直是 0 | `for_each` 的 lambda 用 `[](int x)` 按值捕获了累加变量（要 `[&]` 或 `[&sum]`） |
+| `'x' is not captured` | lambda 用了外部变量却没写捕获列表 |
+""")
+
 # ---------------------------------------------------------------- 8 · 理论课笔记
 # 这一章是 10.6 理论课的课堂笔记，内容放在 course/ 目录里：一个 .md 一页。
 # 文件第一行的「# 标题」是页面标题，紧跟的 <!--sub: ... --> 是副标题。
@@ -9117,7 +9296,7 @@ CHAPTERS = [
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "sstream", "project", "multifile"]},
-    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap"]},
+    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
     {"id": "c10", "title": "10 · 附录与存档", "pages": ["todo"] + QA_ARCHIVE + QA_OTHER},
