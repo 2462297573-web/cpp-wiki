@@ -8815,7 +8815,7 @@ page(
     id="stl", short="STL 算法 + lambda", title="STL 算法与 lambda：把 for 循环换成一行",
     subtitle="2026-11-28：sort / find_if / count_if / accumulate / max_element / for_each，加上 lambda 的捕获与推导。",
     tags=["STL", "算法", "lambda", "迭代器"], date="11.28",
-    files=["1128-stl.cpp"],
+    files=["1128-stl.cpp", "1129-refactor.cpp"],
     body="""
 ## 一、为什么需要
 
@@ -8985,6 +8985,34 @@ sum = 191          ← for_each + [&] 累加平方
 | `evenCount` / `sum` 没有输出 | 算完没 `cout`（代码对，但看不见） |
 | `sum` 一直是 0 | `for_each` 的 lambda 用 `[](int x)` 按值捕获了累加变量（要 `[&]` 或 `[&sum]`） |
 | `'x' is not captured` | lambda 用了外部变量却没写捕获列表 |
+
+## 九、实战：把"四段手写循环"改成 5 行（11-29）
+
+需求：去重 → 降序 → 求和 → 打印。手写版是双重循环去重（`O(n²)`）+ 冒泡（`O(n²)`）。
+
+```cpp
+sort(v.begin(), v.end());                                      // 升序（去重前必须排序）
+v.erase(unique(v.begin(), v.end()), v.end());                  // 去重
+sort(v.begin(), v.end(), [](int a, int b){ return a > b; });    // 降序
+int sum = accumulate(v.begin(), v.end(), 0);
+for_each(v.begin(), v.end(), [](int x){ cout << x << " "; });
+```
+
+**`sort` + `unique` + `erase` 是"排序去重"的标准三连**：
+
+| 函数 | 干什么 |
+| --- | --- |
+| `sort(begin, end)` | 先排序（`unique` 只处理**相邻**重复） |
+| `unique(begin, end)` | 把相邻重复**挤到后面**，返回"逻辑新结尾"（**不删除**任何东西） |
+| `erase(first, last)` | 真正删除区间 |
+
+`v.erase(unique(...), v.end())` = "把 `unique` 挤出来的残渣全删掉"。
+
+**注意**：`unique` 返回位置之后那段是**内容未指定的有效元素**（实现上通常是原值残留），**不能去读**，只能 `erase`。
+
+@@CB:1129-refactor.cpp@@
+
+输出：`9 6 5 4 3 2 1` / `sum = 30`（去重后 `1+2+3+4+5+6+9 = 30`）
 """)
 
 # ---------------------------------------------------------------- 8 · 理论课笔记
