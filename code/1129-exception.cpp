@@ -31,6 +31,13 @@ int main(){
         cout<<"不会执行"<<endl;
     }
     catch(const std::out_of_range& e){
-    cout<<"出错了："<<e.what()<<endl;
+    cout<<"捕获："<<e.what()<<endl;
+}
+
+try {
+    int x = stoi("abc");
+    cout << x << endl;
+} catch (const std::invalid_argument& e) {
+    cout << "解析失败：" << e.what() << endl;
 }
 }

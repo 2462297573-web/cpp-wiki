@@ -130,6 +130,7 @@ page(
 | 11.27 | 军训期第 4 天：只有 5 题（3.5/5）——哈希 `put` 三情况、位运算全对；回文漏失败出口、`s[s.size()]` **第二次答错**（已标专项） | 判断类循环必须有失败出口 / `s[size()]` 合法只读返回 `\0` / 一个桶只装得下一个链头指针（不是"覆盖"）/ 题干出窄会导致答不全（我的问题） |
 | 11.28 | 军训期第 5 天：5 题 3/5（`at` vs `[]` 新学、`x&1` 判断奇偶、`m[word]++` 计数）+ **STL 算法与 lambda**（六函数 + 捕获 + 迭代器区间，输出全对） | lambda 捕获列表（`[]`/`[k]`/`[&]`）/ 比较器语义是"谁排前面"不是"是否交换" / `[begin, end)` 左闭右开、算法靠 `pred(*it)` 把元素喂给 lambda / 返回类型自动推导 / `[](int& x)` 才改得到原元素 |
 | 11.29 | 军训期第 6 天：5 题 3.5/5（选择排序全对；`count_if` 漏函数名、越界少说一种可能；Q5 我出重作废） | 少写函数名 → 三个参数变逗号表达式（`invalid conversion from lambda to int`）/ 越界三种可能 / `[&]` 才改得到外部变量 / 出题前自查重复 |
+| 11.30 | 5 题 3.5/5（越界三种可能、`count_if`、`unique` 全对）+ **异常处理通关**（`throw/try/catch`、`at`、`stoi` 四种行为、`long` 4 字节坑）+ **LC239 Hard 通过**（暴力 TLE → 单调队列） | `multiple definition` = 变量定义了两次 / 虚函数让 `what()` 拿到实际消息 / `catch` 必须紧跟 `try`、函数只 throw / `stoi("123ac56")=123`、开头非数字才 `invalid_argument` / 单调队列：队首是最大值、`1≤size≤k`、队首过期后次大自动补位 / `n=10^5` 是 `O(n²)` 的死亡信号 |
 
 @@STATS@@
 
@@ -3312,6 +3313,167 @@ int main() {
 1. 写一个 `void f(int x)`，分别用 `f(3.9)` 和 `f('a')` 调用，打印 `x`，看两次各得到什么。
 2. 写一个全局 `int count` 和一个 `main` 里的局部 `int count`，用 `count` 和 `::count` 各打印一次。
 3. 把 `1015-fib.cpp` 的递归版改成"每进一次函数就打印 `n`"，跑 `fib(4)`，把输出对着调用栈画一遍。
+""")
+
+# ---------------------------------------------------------------- 3.9 · 异常处理
+page(
+    id="exception", short="异常处理", title="异常处理：throw / try / catch",
+    subtitle="2026-11-29~30：从「没人教会崩」讲到「为什么 catch 用引用」，含 at 与 stoi 两个真实用例。",
+    tags=["异常", "try", "catch", "stdexcept"], date="11.30",
+    files=["1129-exception.cpp"],
+    body="""
+## 一、它解决什么问题
+
+现在函数出错怎么办？**返回一个特殊值**：
+
+```cpp
+int findIndex(...);      // 找不到返回 -1
+bool loadFromFile(...);  // 失败返回 false
+```
+
+**问题**：调用方每一层都要写 `if`；而且中间层**根本不知道怎么处理**，只能一层层往上传。更糟的是像 `atoi` 那样——`atoi("abc")` 返回 `0`，你**分不清"输入是 0"还是"解析失败"**。
+
+**异常换个思路**：
+
+> **出错的地方直接"抛出"，由"愿意管的人"接住——中间层不用写任何代码。**
+
+## 二、最小例子（先只看这个）
+
+```cpp
+#include <iostream>
+using namespace std;
+
+int main() {
+    try {
+        cout << "A" << endl;
+        throw 1;                      // 喊一声
+        cout << "B" << endl;          // ← 不会执行
+    } catch (int x) {
+        cout << "接到：" << x << endl;
+    }
+    cout << "C" << endl;
+}
+```
+
+```
+A
+接到：1
+C
+```
+
+**两件事**：① `throw` 一执行，`try` 块里**后面的语句全跳过**；② `catch` 处理完，程序**从 `catch` 后面继续**（这里是 `C`）。
+
+**没有 `throw` 时**：`try` 正常执行完，`catch` **整块跳过**。
+
+**`catch` 没接住（或根本没写 `catch`）**：
+
+```
+terminate called after throwing an instance of 'std::out_of_range'
+what():  vector::_M_range_check: __n (which is 5) >= this->size() (which is 3)
+```
+
+**程序直接终止**（退出码 `-1073740791`）。
+
+## 三、标准异常类型（先只记 3 个）
+
+```cpp
+#include <stdexcept>
+```
+
+| 类型 | 什么时候用 |
+| --- | --- |
+| `std::out_of_range` | **下标/范围越界**（`vector::at`、`stoi` 数字太大） |
+| `std::invalid_argument` | **参数内容不合法**（`stoi("abc")`） |
+| `std::runtime_error` | 其它运行期错误（文件打不开等） |
+
+其余（`logic_error`、`bad_alloc`…）遇到再查，**不用背**。
+
+## 四、三个规则
+
+**① `catch` 必须紧跟 `try`**
+
+```cpp
+try { ... }
+catch (const std::out_of_range& e) { ... }     // ✓
+catch (const std::exception& e)    { ... }     // ✓ 兜底（所有标准异常的基类）
+catch (...)                        { ... }     // ✓ 兜底中的兜底
+```
+
+顺序必须**从具体到泛化**。**`catch` 不能单独出现，也不能挂在 `if` 后面**（他会踩这个坑）。
+
+**② 按引用接：`const 类型& e`**
+
+| 理由 | 说明 |
+| --- | --- |
+| 避免拷贝 | 异常对象可能较大 |
+| **多态** | `catch (const std::exception& e)` 能接住**所有派生类**；`what()` 是**虚函数** → 调到实际类型的消息 |
+
+`what()` 返回构造时传的字符串：
+
+```cpp
+throw std::out_of_range("at: 下标越界");
+//                          ↑ 这句就是 what() 的内容
+```
+
+**③ 函数只 `throw`，`catch` 写在调用方**
+
+```cpp
+int& at(int i) {
+    if (i < 0 || i >= sz) throw std::out_of_range("at: 下标越界");   // 只 throw
+    return data[i];
+}
+```
+
+## 五、什么时候用哪个（重点）
+
+| 手段 | 用在 | 例子 |
+| --- | --- | --- |
+| **`if` + 返回值** | **可预期**的正常分支 | 用户选了不存在的菜单 |
+| **异常** | 外部数据/环境出错，当前层不知道怎么处理 | 文件打不开、`stoi` 失败、`at()` 越界 |
+| **`assert`** | 程序**内部 bug**，本不该发生 | `assert(head != nullptr)` |
+
+> **外部的事用异常，内部的事用 `assert`，普通的用 `if`。**
+
+## 六、两个真实用例
+
+**① `vector::at()` —— 标准库已经写好的异常**
+
+```cpp
+vector<int> v = {1, 2, 3};
+v[5];        // 不检查，返回垃圾（UB）
+v.at(5);     // 抛 std::out_of_range
+```
+
+`at` 就是「会检查的 `[]`」，除此之外和 `[]` 一样（也返回引用，能 `v.at(0) = 5`）。
+
+**② `stoi` —— 解析字符串**
+
+`stoi` = **string to int**，把字符串里的数字转成 `int`。他实测的四种行为：
+
+| 输入 | 结果 | 原因 |
+| --- | --- | --- |
+| `stoi("123")` | `123` | 正常 |
+| `stoi("123ac56")` | **`123`** | 读到 `a` 停，后面丢掉 |
+| `stoi(" 42")` | `42` | 前导空格被跳过 |
+| `stoi("abc")` | 抛 `invalid_argument` | 第一个非空白字符不是数字/正负号 |
+| `stoi("999999999999")` | 抛 `out_of_range` | 超 `int` 范围 |
+
+**规则**：从第一个非空白字符起必须是数字或正负号；尽量多读；超出目标类型范围 → `out_of_range`；**后面的垃圾忽略**。
+
+**同族**：`stol` / `stoll` / `stoul` / `stoull` / `stof` / `stod` / `stold`；反向 `to_string`。
+**坑（Windows）**：`long` 是 **4 字节**，所以 `stol("9999999999")` 会抛 `out_of_range`；大数用 `stoll`。
+
+## 七、他写的代码
+
+@@CB:1129-exception.cpp@@
+
+## 八、踩过的坑
+
+| 现象 | 原因 |
+| --- | --- |
+| `error: expected '{' before ')'` 之类、或 `catch` 处一堆错 | **`catch` 挂在 `if` 后面** / 函数内部写了 `catch`。函数只 `throw`，`catch` 在调用方 |
+| 程序打印 `terminate called after throwing...` 后退出 | 没有 `catch` 接住（或类型不匹配） |
+| `catch (std::exception e)` 接不住细节 | 少了 `&`：要 `const std::exception& e`，否则按值拷贝且丢掉多态 |
 """)
 
 # ---------------------------------------------------------------- 4 · 数组与指针
@@ -9015,6 +9177,123 @@ for_each(v.begin(), v.end(), [](int x){ cout << x << " "; });
 输出：`9 6 5 4 3 2 1` / `sum = 30`（去重后 `1+2+3+4+5+6+9 = 30`）
 """)
 
+# ---------------------------------------------------------------- 7.96 · 单调队列
+page(
+    id="monotonic", short="单调队列（LC239）", title="滑动窗口最大值：从 O(n·k) 到 O(n) 的单调队列",
+    subtitle="2026-11-30 他第一次做 Hard 题：暴力超时 → 自己想到「记住最大值」→ 补上「候选队列」后通过。",
+    tags=["单调队列", "滑动窗口", "deque", "Hard"], date="11.30",
+    files=["1130-lc239.cpp"],
+    body="""
+## 一、题目
+
+给一个数组 `nums` 和窗口大小 `k`，窗口从左滑到右，每次返回窗口内的最大值。
+
+```
+nums = [1, 3, -1, -3, 5, 3, 6, 7], k = 3
+输出 = [3, 3, 5, 5, 6, 7]
+```
+
+约束：`1 ≤ nums.length ≤ 10^5`。**这个数字就是信号**——`O(n²)` 必然超时。
+
+## 二、他先写的暴力版（`O(n·k)`）
+
+```cpp
+for (int i = 0; i <= nums.size() - k; i++) {
+    int maxnum = nums[i];
+    for (int j = 0; j < k; j++)
+        if (nums[j + i] > maxnum) maxnum = nums[j + i];
+    maxnums.push_back(maxnum);          // ← 他最初把这句话写进了内层循环
+}
+```
+
+| 问题 | 后果 |
+| --- | --- |
+| `push_back` 写进内层循环 | 每个窗口 push `k` 次 → 输出 18 个（应 6 个），**他自己找出来了** |
+| 算法是 `O(n·k)` | 样例通过、大数据 **TLE**（41/53 通过） |
+| `nums.size() - k` 是**无符号减法** | `k > size` 时下溢成天文数字 → 越界 |
+
+## 三、他自己想到的优化，和它的缺口
+
+> "只需要判断上一轮的最大值还在不在窗口，在的话和新进来的比就行"
+
+**方向对**，但缺一块：**如果最大值被移出窗口，要重新在剩下 `k-1` 个里找最大 → 又变成 `O(k)`**。
+
+最坏情况是**递减数组** `[9,8,7,6,5]`：每轮最大值都是最左边那个，每轮都被挤出去 → 每轮都要重扫 → 还是 `O(n·k)`。
+
+**真正的缺口**：他记住的只是"一个最大值"，而不知道"第二大是谁"。
+
+## 四、单调队列：记住"一串候选"而不是一个
+
+用一个 `deque` 存**下标**，让对应的值**从队首到队尾单调递减**。
+
+```cpp
+vector<int> maxSlidingWindow(vector<int>& nums, int k) {
+    vector<int> res;
+    deque<int> dq;                              // 存下标，值单调递减
+    for (int i = 0; i < (int)nums.size(); i++) {
+        while (!dq.empty() && nums[dq.back()] <= nums[i]) dq.pop_back();  // ① 淘汰队尾小的
+        dq.push_back(i);                                                  // ② 入队
+        if (dq.front() <= i - k) dq.pop_front();                          // ③ 队首过期
+        if (i >= k - 1) res.push_back(nums[dq.front()]);                  // ④ 记录答案
+    }
+    return res;
+}
+```
+
+**四步各管什么**：
+
+| 步骤 | 作用 |
+| --- | --- |
+| ① 从**队尾**弹掉 `≤ 新元素` 的 | 它们比新元素小、还比新元素先过期 → **永远当不了最大值** |
+| ② 存**下标**（不是值） | 因为要用下标判断"有没有滑出窗口" |
+| ③ 队首 `<= i-k` | 已经出了窗口 → 弹出 |
+| ④ `i >= k-1` | 前 `k-1` 个窗口还没满 |
+
+## 五、轨迹（他实测的两组）
+
+**普通数组** `[1,3,-1,-3,5,3,6,7]`、`k=3`：
+
+| i | 窗口 | deque（下标(值)） | max |
+| --- | --- | --- | --- |
+| 2 | `[1,3,-1]` | `1(3) 2(-1)` | 3 |
+| 3 | `[3,-1,-3]` | `1(3) 2(-1) 3(-3)` | 3 |
+| 4 | `[-1,-3,5]` | **`4(5)`** ← 5 一来，"3/-1/-3" 全被弹掉 | 5 |
+| 5 | `[-3,5,3]` | `4(5) 5(3)` | 5 |
+| 6 | `[5,3,6]` | **`6(6)`** ← "5/3" 全弹 | 6 |
+| 7 | `[3,6,7]` | `7(7)` | 7 |
+
+**递减数组** `[9,8,7,6,5]`、`k=3`（关键情形：最大值每轮都被挤出去）：
+
+```
+i=2  deque=[0(9) 1(8) 2(7)]  max=9
+     → 队首 0 过期，弹出
+i=3  deque=[1(8) 2(7) 3(6)]  max=8   ← 不用重扫，8 自动补位
+     → 队首 1 过期，弹出
+i=4  deque=[2(7) 3(6) 4(5)]  max=7
+```
+
+**"次大自动补位"的道理**：队列里早按值排好了序；队首弹掉后，新的队首就是"剩下的里最大的"——不需要重新扫描。
+
+## 六、他的三个提问（都问在点上）
+
+1. 「队列的最大长度是不是就是窗口长度？」
+   → **`1 ≤ deque.size() ≤ k`**。上限是 `k`（存的是窗口内下标），但**常常小于 `k`**（小的都被淘汰了，如 `i=4` 时只有 1 个）。
+2. 「如果新来的都没大过队头，队头被挤出去时最大值要重计吧，再让重计的最大值当队头？」
+   → 前半对、后半正是单调队列的精髓：**不用重计**，队首后面那个自动补位。
+3. 「暴力样例过了为什么还错？」→ 样例太小；`n=10^5` 是 `O(n²)` 的死亡信号。
+
+## 七、复杂度
+
+| 版本 | 时间 | 为什么 |
+| --- | --- | --- |
+| 暴力 | `O(n·k)` | 每个窗口扫 k 个 |
+| **单调队列** | **`O(n)`** | **每个下标最多入队一次、出队一次** |
+
+## 八、代码
+
+@@CB:1130-lc239.cpp@@
+""")
+
 # ---------------------------------------------------------------- 8 · 理论课笔记
 # 这一章是 10.6 理论课的课堂笔记，内容放在 course/ 目录里：一个 .md 一页。
 # 文件第一行的「# 标题」是页面标题，紧跟的 <!--sub: ... --> 是副标题。
@@ -9379,11 +9658,11 @@ CHAPTERS = [
     {"id": "c0",  "title": "总览",           "pages": ["home", "study", "roadmap"]},
     {"id": "c1",  "title": "1 · 起步",        "pages": ["hello", "variables"]},
     {"id": "c2",  "title": "2 · 流程控制",    "pages": ["branch", "loop", "jump", "switch", "practice1008"]},
-    {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn"]},
+    {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn", "exception"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
     {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "sstream", "project", "multifile"]},
-    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl"]},
+    {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl", "monotonic"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
     {"id": "c10", "title": "10 · 附录与存档", "pages": ["todo"] + QA_ARCHIVE + QA_OTHER},
