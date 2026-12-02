@@ -6780,6 +6780,173 @@ ss.clear();     // 清【状态】（failbit / eofbit）
 | 复用后输出空串 | 读到末尾置了 failbit，只清 `str("")` 不修状态 |
 """)
 
+# ---------------------------------------------------------------- 6.9 · 自测
+page(
+    id="testing", short="自测（assert）", title="自测：把断言变成工程习惯（M3）",
+    subtitle="2026-12-02：从「手敲输入、眼看输出」升级到「一键跑断言」；含真实工程的目录结构与四条测试清单。",
+    tags=["测试", "assert", "工程", "项目"], date="12.2",
+    files=["1202-test.cpp", "1202assert.cpp"],
+    body="""
+## 一、为什么需要
+
+原来的验证方式：改代码 → 编译 → 手动输几个数 → 用眼睛看输出。
+
+| 问题 | 后果 |
+| --- | --- |
+| 改一处，之前验过的十条全得重看 | 慢，于是就不看了 |
+| 眼睛会漏 | 2026-11-28 把 `a < b` 当降序，就是眼睛漏的 |
+| 换个数据就崩 | 手工测试只覆盖"你想得到"的输入 |
+
+**自测 = 把"应该是什么结果"写成代码**，改完一键跑，不用眼睛。
+
+## 二、用 `assert` 做测试断言
+
+`assert` 已经学过（检查内部不变量），这次换个用途：
+
+```cpp
+#include <cassert>
+
+assert(v.size() == 3);      // 不是 3 → 打印 "Assertion failed: ..." 并终止
+```
+
+**致命弱点**：**失败就整个程序停**，后面的测试不再跑。所以要么接受"一次只修一个"，要么上框架（见第六节）。
+
+## 三、最小骨架（把断言包成"有名字的测试"）
+
+```cpp
+#include <cassert>
+#include <iostream>
+
+void test_empty() {
+    MyVector v;
+    assert(v.size() == 0);
+    std::cout << "[PASS] 新建为空\\n";
+}
+
+void test_push_and_at() {
+    MyVector v;
+    v.push_back(1); v.push_back(2);
+    assert(v.size() == 2);
+    assert(v.at(0) == 1);
+    std::cout << "[PASS] push + at\\n";
+}
+
+void test_at_out_of_range() {
+    MyVector v;
+    v.push_back(1);
+    try { v.at(99); assert(false); }      // 没抛异常 = 行为错了
+    catch (const std::out_of_range&) { }
+    std::cout << "[PASS] at 越界抛异常\\n";
+}
+
+int main() {
+    test_empty();
+    test_push_and_at();
+    test_at_out_of_range();
+    std::cout << "全部通过\\n";
+}
+```
+
+**为什么要包成函数**：输出会一行行显示跑到哪，挂了立刻知道是哪个主题（不然只能看行号）。
+
+## 四、破坏性验证（这一步比写测试本身重要）
+
+把 `push_back` 里的 `sz++` 改成 `sz += 2`，重跑：
+
+```
+[PASS] 新建为空
+Assertion failed: v.size() == 2, file 1202-test.cpp, line 36
+```
+
+**证明测试真的在测**，而不是永远打印 PASS 的摆设。
+
+### 顺带：`sz` 写法的求值顺序
+
+| 写法 | 表达式本身的值 | push 两次后 sz | 存到哪些格子 |
+| --- | --- | --- | --- |
+| `data[sz++] = v;` | **旧值**（先存再加） | 2 | `0`、`1`（连续） |
+| `data[sz += 2] = v;` | **新值**（先加再存） | 4 | `2`、`4`（隔开，且从 2 开始） |
+| `data[sz] = v; sz += 2;` | — | 4 | `0`、`2`（隔开） |
+
+> `++` 是"用旧值、后加"；`+=` 是"先加、用新值"。
+
+### 一个真发现的坑：`push_back` **不检查边界**
+
+```cpp
+void push_back(int v) { data[sz++] = v; }     // 满了照样写 → 未定义行为（不抛异常）
+int& at(int i)        { if (越界) throw ...; }  // 只有 at 检查
+```
+
+| 函数 | 越界时 |
+| --- | --- |
+| `at(i)` | 检查 → 抛 `out_of_range` |
+| `push_back(v)` / `v[i]` | **不检查** → UB |
+
+要测"容量满"，得**先决定策略**：抛异常 / 静默丢弃 / 扩容（真 vector 的做法）。"不检查"是最糟的。
+
+## 五、真实工程里怎么放（关键）
+
+测试是**独立的第二个可执行文件**，不在产品代码里。
+
+```
+program/classStudent/
+  Student.h              ← 接口（声明）
+  Student.cpp            ← 实现（被测代码，两边共用）
+  main.cpp               ← 产品入口：只有业务
+  tests/
+    test_student.cpp     ← 测试入口：自己的 main，只跑断言
+```
+
+**编译两次，两个 exe**：
+
+```powershell
+g++ -std=c++17 main.cpp Student.cpp -o app.exe                    # 产品
+g++ -std=c++17 tests\\test_student.cpp Student.cpp -o tests.exe     # 测试
+.\\tests.exe
+```
+
+| 维度 | 关系 |
+| --- | --- |
+| 被测代码（`.h` + `.cpp`） | **互通**：两边 `#include` 同一份 |
+| `main`（入口） | **独立**：两个 main 不能一起编 |
+| 断言与输出 | 独立：只在测试文件里 |
+
+> **共享"被测代码"，不共享"入口"。**
+
+## 六、四条测试清单（真实项目的"测什么"）
+
+| # | 类型 | 例子（Student 系统） |
+| --- | --- | --- |
+| 1 | **正常路径** | 添加后 `find` 能找到 |
+| 2 | **边界** | 空班算平均分（别除以 0 崩） |
+| 3 | **错误路径** | 查不存在的学号、文件不存在 |
+| 4 | **回归**（最有价值） | 每修一个 bug 加一条测试，永久拦住 |
+
+## 七、什么时候上框架
+
+真实项目用 `Catch2` / `gtest` / `doctest`，好处：
+
+- 自动统计通过数
+- 失败时打印"期望值 vs 实际值"（`assert` 只说"断言失败"）
+- 一条失败**不影响**后面的用例继续跑
+
+**现在用 `assert` 完全够**；等"一次想看所有失败项"时再换。
+
+## 八、他写的两个文件
+
+@@CB:1202assert.cpp@@
+
+@@CB:1202-test.cpp@@
+
+## 九、这一步补了哪几条项目门槛
+
+| 门槛 | 之前 | 现在 |
+| --- | --- | --- |
+| **M3 写 5~10 条 `assert` 自测，改完一键跑** | ❌ | ✅ **完成** |
+| M1 三文件以上工程 | 半 | 半（加 `tests/` 后变四文件） |
+| M2 接口与实现分离 | 半 | 半（测试只 `#include` 头文件） |
+""")
+
 # ---------------------------------------------------------------- 7 · 算法起步
 page(
     id="sort", short="排序", title="排序：冒泡与插入",
@@ -9700,7 +9867,7 @@ CHAPTERS = [
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn", "exception"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
-    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "sstream", "project", "multifile"]},
+    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "sstream", "project", "multifile", "testing"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl", "monotonic"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
