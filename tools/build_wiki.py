@@ -133,6 +133,7 @@ page(
 | 11.30 | 5 题 3.5/5（越界三种可能、`count_if`、`unique` 全对）+ **异常处理通关**（`throw/try/catch`、`at`、`stoi` 四种行为、`long` 4 字节坑）+ **LC239 Hard 通过**（暴力 TLE → 单调队列） | `multiple definition` = 变量定义了两次 / 虚函数让 `what()` 拿到实际消息 / `catch` 必须紧跟 `try`、函数只 throw / `stoi("123ac56")=123`、开头非数字才 `invalid_argument` / 单调队列：队首是最大值、`1≤size≤k`、队首过期后次大自动补位 / `n=10^5` 是 `O(n²)` 的死亡信号 |
 | 12.1 | 5 题 3/5（单调队列三问、STL 三问各半；差一/越界全对）+ 异常处理收尾（`stoi` 四种行为） | 存下标是为判断**过期**（不是"走到头"）/ `find_if` 返回**迭代器** / 比较器 `true` = "a 该排在 b 前面" / **`at` 一律不写 catch，只 throw**（他这条理解反了，已纠正） |
 | 12.2 | 5 题 3/5（异常分层、`find_if` 全对；`getline` 空串、单调队列四步、`a<b` 升序各错一处）；**方向确定 B（用引擎做游戏）** | `cin >> n` 后 `getline` 拿到空串（换行留在缓冲区）/ 单调队列四步顺序：淘汰队尾→入队→队首过期→满窗记录 / `a > b` 才是降序 / 换窗口不丢历史，记忆在文件里 |
+| 12.3 | 5 题 3.5/5（单调队列、`assert`、降序全对；"内层依赖外层"的复杂度不会算、单调队列空间答成 O(n)）+ **拆出 `test/` 目录，三条测试通过，M1/M2/M3 全部勾掉** | 内层依赖外层 → **求和**不是相乘 / 单调队列额外空间是 **O(k)** / 测试互相污染（测试2写文件、测试3假设文件不存在）→ 测试要自己清场 / `.\\` 是当前目录、`-o` 生成在当前目录 / 文件名写死 = 不可测，要参数化 |
 
 @@STATS@@
 
@@ -6942,9 +6943,129 @@ g++ -std=c++17 tests\\test_student.cpp Student.cpp -o tests.exe     # 测试
 
 | 门槛 | 之前 | 现在 |
 | --- | --- | --- |
-| **M3 写 5~10 条 `assert` 自测，改完一键跑** | ❌ | ✅ **完成** |
-| M1 三文件以上工程 | 半 | 半（加 `tests/` 后变四文件） |
-| M2 接口与实现分离 | 半 | 半（测试只 `#include` 头文件） |
+| **M3 写 5~10 条 `assert` 自测，改完一键跑** | ❌ | ✅ **完成（12-02）** |
+| **M1 三文件以上工程** | 半 | ✅ **完成（12-03，四文件 + test/）** |
+| **M2 接口与实现分离** | 半 | ✅ **完成（测试只 `#include "../Student.h"`）** |
+
+## 十、12-03 实战：把学生管理系统拆出 `test/`
+
+### 目录与编译
+
+```
+classStudent/
+  Student.h  Student.cpp  main.cpp
+  test/test_student.cpp        ← 名字是他自己的（单数）；exe 生成在项目根
+```
+
+```powershell
+cd D:/cpp/program/classStudent
+g++ -std=c++17 test/test_student.cpp Student.cpp -o tests.exe    # 测试
+g++ -std=c++17 main.cpp Student.cpp -o app.exe                   # 产品
+./tests.exe
+```
+
+**他踩的三个坑**：
+
+| 现象 | 原因 |
+| --- | --- |
+| `.\tests.exe : 无法将"..."项识别为 cmdlet` | 终端 `cd` 进了 `test/` 子目录，exe 在**项目根**（`-o tests.exe` 生成在执行命令时所在目录） |
+| `assert(m.empty())` 一直失败 | **测试互相污染**：测试 2 `saveToFile` 把文件写出来了，测试 3 却假设"文件不存在" |
+| 改了代码仍然失败 | 改了 `.cpp` **没重新编译**，跑的还是旧 exe |
+
+### 测试隔离（真实工程的关键概念）
+
+**每个测试自己准备前置条件，不依赖别的测试，也不碰真实数据。**
+
+```cpp
+#include <cstdio>
+void test_load_missing_file() {
+    remove("StudentAccount.txt");     // 真删（不是忽略）→ 模拟"文件不存在"
+    unordered_map<string, Student> m;
+    loadFromFile(m);
+    assert(m.empty());
+}
+```
+
+**副作用清单**：
+
+| 测试 | 动到什么 |
+| --- | --- |
+| `test_save_load_roundtrip` | **重写** `StudentAccount.txt` |
+| `test_load_missing_file` | **删除**它 |
+
+所以现在每次跑测试都要备份/恢复：
+
+```powershell
+copy StudentAccount.txt StudentAccount.backup.txt
+./tests.exe
+copy StudentAccount.backup.txt StudentAccount.txt
+```
+
+**但这不该是常态**——根源是文件名写死。正解：
+
+```cpp
+void saveToFile(const unordered_map<string, Student>& s, const string& path = "StudentAccount.txt");
+void loadFromFile(unordered_map<string, Student>& s, const string& path = "StudentAccount.txt");
+// 测试传 "test_tmp.txt" → 永远不碰真实数据
+```
+
+> **项目"可不可测"，很大程度取决于"能不能把外部依赖（文件名、时间、随机数）变成参数"。**
+
+## 十一、终端命令速查（PowerShell）
+
+| 命令 | 作用 | 例子 |
+| --- | --- | --- |
+| `cd 路径` / `cd ..` | 切目录 / 回上一级 | `cd D:/cpp/program/classStudent` |
+| `dir` | 列出当前目录 | 见下 |
+| `copy A B` | 复制：**A 的内容写进 B**（B 不存在就新建） | `copy a.txt b.txt` |
+| `ren A B` | 改名（对程序来说 = 文件消失） | `ren data.txt hidden.txt` |
+| `del A` | 删除文件 | `del data.txt` |
+| `g++ ... -o 名字.exe` | 编译，**exe 生成在当前目录** | |
+| `.\\名字.exe` | 运行当前目录的 exe（（点 + 反斜杠，两个字符都要写）） | `./tests.exe` |
+| `$LASTEXITCODE` | 上一条程序的退出码 | |
+
+**`dir` 的四列**：
+
+```
+Mode   LastWriteTime   Length  Name
+d----- 2026/11/29 21:36          .vscode      ← d 开头 = 目录
+-a---- 2026/11/06 21:58 256032   app.exe      ← -a- = 普通文件
+```
+
+| 列 | 含义 |
+| --- | --- |
+| `Mode` | 第一字符 `d` = 目录，`-` = 文件 |
+| `LastWriteTime` | 最后修改时间 |
+| `Length` | 字节数（目录为空） |
+| `Name` | 名字 |
+
+## 十二、`fstream` 速查
+
+```cpp
+#include <fstream>
+
+// 写（默认【覆盖】整个文件）
+ofstream out("a.txt");
+if (!out) return;                       // 打不开就退出
+out << name << " " << age << endl;
+out.close();
+
+// 读
+ifstream in("a.txt");
+if (!in) return;                        // 不存在 → 静默返回
+string name; int age;
+while (in >> name >> age) { ... }       // 读到失败为止（failbit）
+
+// 追加（不覆盖）
+ofstream app("a.txt", ios::app);
+```
+
+| 坑 | 说明 |
+| --- | --- |
+| 默认模式会**截断**文件 | 想追加必须 `ios::app` |
+| 必须检查 `if (!in)` / `if (!out)` | 否则打不开时静默失败 |
+| `>>` 遇空格就停 | 名字带空格要用 `getline` |
+| 记得 `close()` | 否则可能没刷到磁盘 |
 """)
 
 # ---------------------------------------------------------------- 7 · 算法起步
