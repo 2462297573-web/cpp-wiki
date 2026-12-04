@@ -7158,6 +7158,47 @@ loadFromFile(m2, "b.txt");     // 读不到 → if (!in) return; → m2 空
 
 **后果**：静默失败，表现为"存了但下次打开全没了"，**而且不报错**。
 **防法**：文件名只写一处——`const string DATA_FILE = "StudentAccount.txt";`，两边都用它。
+
+## 十五、乱码有三层，一层一个治法（2026-12-04 的教训）
+
+他质问我：「chcp 那你刚刚又教我这么改？你咋老是给我一个错的解决方案」——**这次确实是我判断错了**：把 11-09 的"程序输出乱码"方案，直接搬到"PowerShell 读文件"的场景，**也没有先验证**。
+
+### 三层各自管什么
+
+| 层 | 现象 | 正确的治法 |
+| --- | --- | --- |
+| ① **程序输出到控制台** | g++ 程序的 `cout` 显示乱码 | `chcp 65001` + `[Console]::OutputEncoding` |
+| ② **PowerShell 读文件** | `type a.txt` 里的中文乱码 | `Get-Content a.txt -Encoding UTF8`，或设默认参数 |
+| ③ **`.ps1` 脚本本身** | 脚本里的中文/路径变成乱码、甚至报"找不到路径" | **.ps1 必须是 ASCII，或 UTF-8 with BOM**（PS 5.1 默认按 ANSI 读脚本） |
+
+### 根治办法（已在他机器上落地并验证）
+
+`$PROFILE`（`C:\Users\<用户>\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`）：
+
+```powershell
+chcp 65001 > $null                                              # 层 ①
+$OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$PSDefaultParameterValues['Get-Content:Encoding'] = 'UTF8'      # 层 ②
+$PSDefaultParameterValues['Set-Content:Encoding'] = 'UTF8'
+$PSDefaultParameterValues['Out-File:Encoding']    = 'UTF8'
+```
+
+**验证方法**（不靠眼睛，看字符码）：
+
+```powershell
+$t = Get-Content D:/cpp/program/classStudent/StudentAccount.txt
+[int][char]$t[0][0]      # 26446 = 正确（李）；37833 = 乱码（鏉）
+```
+
+### 一个连环坑：profile 里写中文注释 → 整段不生效
+
+第一版 profile 我用了中文注释，`write` 存成 **UTF-8 无 BOM**；PowerShell **5.1 按 ANSI(GBK) 读 .ps1** → 注释变成乱码字节 → 后面的 `$PSDefaultParameterValues` **没生效**（`default=` 为空、字符码仍是 37833）。
+
+**修法**：profile 改成**纯 ASCII 注释** → `count=5`、`enc=UTF8`、`code=26446` 全部正常。
+
+> **规则：`.ps1` 里不要写中文**（除非存成 UTF-8 with BOM）。要用中文就放到 `.md` 里。
 """)
 
 # ---------------------------------------------------------------- 7 · 算法起步
