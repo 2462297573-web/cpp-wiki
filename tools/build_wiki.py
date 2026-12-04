@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -134,6 +134,7 @@ page(
 | 12.1 | 5 题 3/5（单调队列三问、STL 三问各半；差一/越界全对）+ 异常处理收尾（`stoi` 四种行为） | 存下标是为判断**过期**（不是"走到头"）/ `find_if` 返回**迭代器** / 比较器 `true` = "a 该排在 b 前面" / **`at` 一律不写 catch，只 throw**（他这条理解反了，已纠正） |
 | 12.2 | 5 题 3/5（异常分层、`find_if` 全对；`getline` 空串、单调队列四步、`a<b` 升序各错一处）；**方向确定 B（用引擎做游戏）** | `cin >> n` 后 `getline` 拿到空串（换行留在缓冲区）/ 单调队列四步顺序：淘汰队尾→入队→队首过期→满窗记录 / `a > b` 才是降序 / 换窗口不丢历史，记忆在文件里 |
 | 12.3 | 5 题 3.5/5（单调队列、`assert`、降序全对；"内层依赖外层"的复杂度不会算、单调队列空间答成 O(n)）+ **拆出 `test/` 目录，三条测试通过，M1/M2/M3 全部勾掉** | 内层依赖外层 → **求和**不是相乘 / 单调队列额外空间是 **O(k)** / 测试互相污染（测试2写文件、测试3假设文件不存在）→ 测试要自己清场 / `.\\` 是当前目录、`-o` 生成在当前目录 / 文件名写死 = 不可测，要参数化 |
+| 12.4 | 5 题 3/5（单调队列空间、`assert`、移除方式全对；"内层依赖外层"复杂度又错、`find_if` 用法错、`ios::app` 不知道）；**`path` 参数化完成**（测试改用 `test_tmp.txt`，真实数据零改动）；**根治乱码三层** | 内层随外层变 → **求和**（`1+2+4+…≈2n` → O(n)）/ `find_if` 只返回位置，lambda 只写判断 / `ofstream(f, ios::app)` 才是追加 / `fc` 在 PowerShell 里是 `Format-Custom`，文件比较用 **`fc.exe`** / `chcp` 管不到 `Get-Content`（要 `-Encoding UTF8` 或设默认参数）/ **`.ps1` 不能写中文**（PS 5.1 按 ANSI 读脚本） |
 
 @@STATS@@
 
@@ -7173,7 +7174,7 @@ loadFromFile(m2, "b.txt");     // 读不到 → if (!in) return; → m2 空
 
 ### 根治办法（已在他机器上落地并验证）
 
-`$PROFILE`（`C:\Users\<用户>\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`）：
+`$PROFILE`（`C:/Users/<用户>/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`）：
 
 ```powershell
 chcp 65001 > $null                                              # 层 ①
