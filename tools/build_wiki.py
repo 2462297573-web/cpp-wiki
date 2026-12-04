@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -7066,6 +7066,98 @@ ofstream app("a.txt", ios::app);
 | 必须检查 `if (!in)` / `if (!out)` | 否则打不开时静默失败 |
 | `>>` 遇空格就停 | 名字带空格要用 `getline` |
 | 记得 `close()` | 否则可能没刷到磁盘 |
+
+## 十三、12-04：`path` 参数化（让测试不再碰真实数据）
+
+### 改法（三处）
+
+```cpp
+// Student.h：默认参数【只写在声明里】
+void saveToFile(const unordered_map<string, Student>& s, const string& path = "StudentAccount.txt");
+void loadFromFile(unordered_map<string, Student>& s, const string& path = "StudentAccount.txt");
+
+// Student.cpp：定义处只写参数名，不再写默认值
+void saveToFile(..., const string& path) { ofstream out(path); }    // 原来写死
+void loadFromFile(..., const string& path) { ifstream in(path); }
+
+// 测试里传临时文件 → 不再碰真实数据
+saveToFile(m, "test_tmp.txt");
+loadFromFile(m2, "test_tmp.txt");
+remove("test_tmp.txt");
+```
+
+**为什么默认参数不能同时写在声明和定义里**：编译器需要"唯一一处"决定默认值，写两处会报 `redefinition of default argument`。惯例是放**声明（头文件）**——所有 `#include` 它的人都看得到。
+
+**`main.cpp` 一个字都不用改**（不传第二个参数就用默认值）。
+
+### 验收（他实测）
+
+```powershell
+copy StudentAccount.txt before.txt
+g++ -std=c++17 test/test_student.cpp Student.cpp -o tests.exe
+./tests.exe
+fc.exe before.txt StudentAccount.txt      # 无差异 → 真实数据没被动
+type test_tmp.txt                          # 不存在 → 测试自己清理了
+```
+
+结果：三条 `[PASS]`、`FC: no differences encountered`、`test_tmp.txt` 不存在 ✅
+
+## 十四、两个 PowerShell 坑（他踩的）
+
+### ① `fc` 不是 DOS 的文件比较
+
+PowerShell 里 **`fc` 是 `Format-Custom` 的别名**，`fc a.txt b.txt` 会报：
+
+```
+Format-Custom : 找不到接受实际参数"a.txt"的位置形式参数
+```
+
+**正确写法**：
+
+| 写法 | 说明 |
+| --- | --- |
+| **`fc.exe A B`** | 加 `.exe` → 真正的 file compare |
+| `Compare-Object (type A) (type B)` | PowerShell 原生 |
+| `diff (type A) (type B)` | `diff` 是 `Compare-Object` 的别名 |
+
+**有差异时**：
+
+```
+正在比较文件 before.txt 和 STUDENTACCOUNT.TXT
+***** before.txt
+张三 20 88.5
+***** STUDENTACCOUNT.TXT
+张三 20 90
+*****
+```
+
+无差异时输出 `FC: no differences encountered`。
+
+### ② `chcp 65001` 治不了 `type` 的乱码
+
+`chcp` 改的是**控制台代码页**（影响程序 `cout` 输出）；而 **`type` 是 `Get-Content` 的别名**，按 **PowerShell 自己的默认编码（系统 ANSI = GBK）** 解码文件，和 `chcp` 无关。
+
+**实测同一个文件**：
+
+```powershell
+Get-Content StudentAccount.txt -Encoding UTF8     # 李四 19 92 / 张三 20 88.5  ✅
+Get-Content StudentAccount.txt                    # 鏉庡洓 19 92              ❌
+```
+
+| 场景 | 用什么 |
+| --- | --- |
+| **程序**输出（`cout`）到控制台 | `chcp 65001`（或 `$PROFILE` 里设） |
+| **PowerShell 读文件** | `Get-Content 文件 -Encoding UTF8`（`type` 也可带 `-Encoding`） |
+
+### ③ 写和读用不同文件名会怎样
+
+```cpp
+saveToFile(m, "a.txt");
+loadFromFile(m2, "b.txt");     // 读不到 → if (!in) return; → m2 空
+```
+
+**后果**：静默失败，表现为"存了但下次打开全没了"，**而且不报错**。
+**防法**：文件名只写一处——`const string DATA_FILE = "StudentAccount.txt";`，两边都用它。
 """)
 
 # ---------------------------------------------------------------- 7 · 算法起步
