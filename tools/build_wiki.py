@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """生成 C++ 学习知识库的数据文件（assets/data.js）"""
 import os, re, json, io, sys, time, hashlib
 
@@ -6883,10 +6883,41 @@ in.tellg();                  // 读指针现在在哪（类型 streampos，可�
 Lines in file: 3
 line one
 line two
-line three        ← 前三行来自 loadLog
+line three        ← 这三行来自 loadLog（不是 countLines，也不是程序造的）
 ```
 
+> **`test.txt` 是陪练造的**（他第一次跑返回 `-1`，因为文件不存在；我 `Set-Content` 建了三行，还带了个 BOM）。程序只是**读**它。
+
 @@CB:1205-testfile.cpp@@
+
+## 八、读程序的方法：逐行问"有没有输出、有没有动文件"
+
+他说「我读程序也读不出来是在哪里修改了这个文件」。根因是：**`appendLog` 写文件但屏幕没有任何反馈**，那一行最容易漏看。
+
+**方法**：从 `main` 开始，每行问两件事——
+
+1. **这行会产生输出吗？**（`cout` 在函数里也算）
+2. **这行动文件吗？**（读？写？创建？）
+
+以他的 `main` 为例：
+
+| 行 | 产生输出 | 动文件 |
+| --- | --- | --- |
+| `cout << "Lines in file: " << countLines("test.txt");` | ✅ 打印 `Lines in file: 3` | 读 `test.txt` |
+| `appendLog("This is a log message.");` | ❌ **什么都没打印** | **写 `log.txt`（不存在就创建）** |
+| `loadLog("test.txt");` | ✅ 打印三行 | 读 `test.txt` |
+
+**输出的三行分别来自谁**：
+
+| 输出 | 来自 |
+| --- | --- |
+| `Lines in file: 3` | `main` 的 `cout` + `countLines` 的返回值 |
+| `line one` / `line two` / `line three` | **`loadLog` 里的 `cout<<line`** |
+| （屏幕上没有） | `appendLog` → 写进 `log.txt` |
+
+**`log.txt` 哪来的**：`ofstream out("log.txt", ios::app);` 这一行——**`ofstream` 打开不存在的文件会自动创建**，不需要手动新建，也不打印任何提示。
+
+> **"没有输出的那一行，往往在悄悄改文件。"** 读程序时要专门盯 `ofstream` / `remove` / `rename` 这类调用。
 """)
 
 # ---------------------------------------------------------------- 6.9 · 自测
