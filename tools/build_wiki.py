@@ -135,6 +135,7 @@ page(
 | 12.2 | 5 题 3/5（异常分层、`find_if` 全对；`getline` 空串、单调队列四步、`a<b` 升序各错一处）；**方向确定 B（用引擎做游戏）** | `cin >> n` 后 `getline` 拿到空串（换行留在缓冲区）/ 单调队列四步顺序：淘汰队尾→入队→队首过期→满窗记录 / `a > b` 才是降序 / 换窗口不丢历史，记忆在文件里 |
 | 12.3 | 5 题 3.5/5（单调队列、`assert`、降序全对；"内层依赖外层"的复杂度不会算、单调队列空间答成 O(n)）+ **拆出 `test/` 目录，三条测试通过，M1/M2/M3 全部勾掉** | 内层依赖外层 → **求和**不是相乘 / 单调队列额外空间是 **O(k)** / 测试互相污染（测试2写文件、测试3假设文件不存在）→ 测试要自己清场 / `.\\` 是当前目录、`-o` 生成在当前目录 / 文件名写死 = 不可测，要参数化 |
 | 12.4 | 5 题 3/5（单调队列空间、`assert`、移除方式全对；"内层依赖外层"复杂度又错、`find_if` 用法错、`ios::app` 不知道）；**`path` 参数化完成**（测试改用 `test_tmp.txt`，真实数据零改动）；**根治乱码三层** | 内层随外层变 → **求和**（`1+2+4+…≈2n` → O(n)）/ `find_if` 只返回位置，lambda 只写判断 / `ofstream(f, ios::app)` 才是追加 / `fc` 在 PowerShell 里是 `Format-Custom`，文件比较用 **`fc.exe`** / `chcp` 管不到 `Get-Content`（要 `-Encoding UTF8` 或设默认参数）/ **`.ps1` 不能写中文**（PS 5.1 按 ANSI 读脚本） |
+| 12.5 | 5 题 3/5（`ios::app`、单调队列空间、`ifstream` 检查全对；`insert` 迭代器**第三次错**、`i*=2` 复杂度又错）+ **流的下半部分**（六种模式、`getline` 按行读、状态、`seekg/tellg`）+ `countLines` 练习暴露两个 bug | `insert/erase/sort` 收**迭代器**，`[]`/`at` 收下标 / `i *= 2` 的序列是 1,2,4,8 → 求和 ≈ 2n → **O(n)**（`i += 2` 才是 1,3,5）/ `while (in)` 差一，要 `while (getline(...))` / 函数不该有副作用（调试 cout 要删）/ 相对路径 = 运行时当前目录 / UTF-8 带 BOM 会让首行多个不可见字符 |
 
 @@STATS@@
 
@@ -6782,6 +6783,112 @@ ss.clear();     // 清【状态】（failbit / eofbit）
 | 复用后输出空串 | 读到末尾置了 failbit，只清 `str("")` 不修状态 |
 """)
 
+# ---------------------------------------------------------------- 6.8 · 流一页纸
+page(
+    id="streamcard", short="流一页纸", title="流：一页纸速查（文件读写 + 状态 + 定位）",
+    subtitle="2026-12-05 他说「感觉这块还有点没搞懂」，于是把流压缩成一页。",
+    tags=["流", "fstream", "速查"], date="12.5",
+    files=["1205-testfile.cpp"],
+    body="""
+## 一、三类流，各管一段
+
+| 类 | 方向 | 像谁 |
+| --- | --- | --- |
+| `cin` / `cout` | 键盘 → 程序 / 程序 → 屏幕 | — |
+| **`ifstream`** | **文件 → 程序**（读进来） | 像 `cin`，来源是文件 |
+| **`ofstream`** | **程序 → 文件**（写出去） | 像 `cout`，目的地是文件 |
+| `stringstream` | 字符串 ↔ 程序（内存里） | 像 `cin`/`cout`，来源是 `string` |
+
+> **终端不参与文件流**。`ifstream` 只把内容搬进变量，**显示出来是你自己 `cout` 的事**。
+
+## 二、打开模式
+
+```cpp
+ofstream out("a.txt");              // 默认 out|trunc：清空重写
+ofstream out("a.txt", ios::app);    // 追加到末尾，保留原内容
+ifstream in("a.txt");               // 默认 in：读
+fstream  f("a.dat", ios::in | ios::out | ios::binary);
+```
+
+| 模式 | 含义 |
+| --- | --- |
+| `ios::in` / `ios::out` | 读 / 写（`ifstream`、`ofstream` 已默认带） |
+| `ios::trunc` | **清空**（`ofstream` 默认带） |
+| `ios::app` | **追加**（不清空） |
+| `ios::ate` | 打开后位置移到末尾（内容不删） |
+| `ios::binary` | 二进制 |
+
+**`|` 是按位或 = 把多个"开关位"打包成一个数**：
+
+```
+ios::in=8  ios::out=16  ios::app=1  ios::binary=4
+ios::out | ios::app = 17      // 16+1，两个开关都开
+```
+
+## 三、读：`>>` 还是 `getline`
+
+```cpp
+in >> name >> age;            // 按空白切词；遇到空格就断
+getline(in, line);            // 读一整行（换行被丢掉）
+```
+
+| 场景 | 用什么 |
+| --- | --- |
+| 一行一个数字 | `in >> x` |
+| 一行一句话（可能带空格） | `getline(in, line)` |
+| 行内还有多个字段 | `getline` 读行 + `stringstream` 拆字段 |
+
+## 四、状态：四个成员函数
+
+```cpp
+in.good()   // 正常
+in.fail()   // 上一次操作失败（格式错 / 读完再读）
+in.eof()    // 到末尾
+in.bad()    // 严重错误
+if (!in)    // 等价于 in.fail()
+```
+
+**`eof`/`fail` 是在"读失败之后"才置位**——所以：
+
+```cpp
+while (in) { getline(in, line); count++; }   // ✗ 会多算一行（eof 还没置位就进了循环体）
+while (getline(in, line)) { count++; }       // ✓ 把读取本身当条件
+```
+
+## 五、定位
+
+```cpp
+in.seekg(0);                 // 读指针回到开头（0 = 从起点算第 0 字节）
+in.seekg(0, ios::end);       // 移到末尾
+in.tellg();                  // 读指针现在在哪（类型 streampos，可当字节数用）
+```
+
+**求文件大小**：`seekg(0, ios::end)` + `tellg()`。
+
+**复用流**：`in.clear();`（清状态）+ `in.seekg(0);`（回开头）——和 `stringstream` 完全一样。
+
+## 六、五个坑（他都踩过）
+
+| 现象 | 原因 |
+| --- | --- |
+| `countLines` 返回 `-1` | 相对路径相对**运行时当前目录**，不是 `.cpp` 所在目录 |
+| 行数多 1、多打一行 | `while (in)` 的差一（见上） |
+| 首行多个不可见字符 | 文件是 **UTF-8 with BOM**；应存成 UTF-8（无 BOM） |
+| 提示语和函数输出挤在一起 | 函数里留了调试 `cout`（**函数不该有副作用**） |
+| 存了但下次打开全没了 | 写和读用了**不同文件名** → `if (!in) return;` 静默失败 |
+
+## 七、他在 `1205-testfile.cpp` 里的实测
+
+```
+Lines in file: 3
+line one
+line two
+line three        ← 前三行来自 loadLog
+```
+
+@@CB:1205-testfile.cpp@@
+""")
+
 # ---------------------------------------------------------------- 6.9 · 自测
 page(
     id="testing", short="自测（assert）", title="自测：把断言变成工程习惯（M3）",
@@ -10122,7 +10229,7 @@ CHAPTERS = [
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn", "exception"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
-    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "sstream", "project", "multifile", "testing"]},
+    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "streamcard", "sstream", "project", "multifile", "testing"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl", "monotonic"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
