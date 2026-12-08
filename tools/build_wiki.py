@@ -137,6 +137,8 @@ page(
 | 12.4 | 5 题 3/5（单调队列空间、`assert`、移除方式全对；"内层依赖外层"复杂度又错、`find_if` 用法错、`ios::app` 不知道）；**`path` 参数化完成**（测试改用 `test_tmp.txt`，真实数据零改动）；**根治乱码三层** | 内层随外层变 → **求和**（`1+2+4+…≈2n` → O(n)）/ `find_if` 只返回位置，lambda 只写判断 / `ofstream(f, ios::app)` 才是追加 / `fc` 在 PowerShell 里是 `Format-Custom`，文件比较用 **`fc.exe`** / `chcp` 管不到 `Get-Content`（要 `-Encoding UTF8` 或设默认参数）/ **`.ps1` 不能写中文**（PS 5.1 按 ANSI 读脚本） |
 | 12.5 | 5 题 3/5（`ios::app`、单调队列空间、`ifstream` 检查全对；`insert` 迭代器**第三次错**、`i*=2` 复杂度又错）+ **流的下半部分**（六种模式、`getline` 按行读、状态、`seekg/tellg`）+ `countLines` 练习暴露两个 bug | `insert/erase/sort` 收**迭代器**，`[]`/`at` 收下标 / `i *= 2` 的序列是 1,2,4,8 → 求和 ≈ 2n → **O(n)**（`i += 2` 才是 1,3,5）/ `while (in)` 差一，要 `while (getline(...))` / 函数不该有副作用（调试 cout 要删）/ 相对路径 = 运行时当前目录 / UTF-8 带 BOM 会让首行多个不可见字符 |
 | 12.6 | **恢复日**：5 题 4/5（`insert` 迭代器、复杂度、STL 全对；`ifstream` 与 `tellg` 两小问没答）；**README 完成，M6 勾掉**（含 Markdown 空格规则、`Permission denied` = 程序正在运行） | `list` 没有下标 → 只能迭代器 / 内层固定 n 次 → **相乘**（不是把 i 的序列求和）/ Markdown 里 `#` `-` `1.` 后面**必须空格** / 编译报 `cannot open output file` = 那个 exe 正在运行 / README 的核心是"别人能照着跑通" |
+| 12.7 | 5 题 2.5/5（状态不好，只做题）；M5 顺延 | `list` 迭代器是**双向**，不能 `+1`，要 `next(L.begin())` / `ofstream` 是写、`ifstream` 才是读 / 两个不同数组的迭代器传给 `sort` = UB：`begin`/`end` 必须来自同一容器 |
+| 12.8 | 5 题 2.5/5（循环边界、`list` 迭代器、`ifstream`/`ofstream` 补考）；**M5 完成**：建分支 → 提交 → 切回 main（文件变回原样）→ Fast-forward 合并 → `revert` 撤销 | `map` 按 **key** 排序（不是 value）；`multimap` 没有 `operator[]` / 范围 for 里元素是 **pair**，用 `.first/.second`（`->` 只给迭代器）/ `git revert <hash>` 的尖括号是**占位符**，`<` 在 PowerShell 里是重定向 / `--oneline` 不是 `--online` |
 
 @@STATS@@
 
@@ -7397,6 +7399,89 @@ $t = Get-Content D:/cpp/program/classStudent/StudentAccount.txt
 > **规则：`.ps1` 里不要写中文**（除非存成 UTF-8 with BOM）。要用中文就放到 `.md` 里。
 """)
 
+# ---------------------------------------------------------------- 6.95 · git 分支
+page(
+    id="gitbranch", short="git 分支与回滚", title="git：分支、合并、回滚（M5）",
+    subtitle="2026-12-08 他从零做完一遍：建分支 → 改代码 → 切回 main（文件变回去）→ 合并 → revert。",
+    tags=["git", "分支", "回滚", "工程"], date="12.8",
+    body="""
+## 一、git 里的三个区
+
+| 层 | 是什么 | 命令 |
+| --- | --- | --- |
+| **工作区** | VS Code 里看到的真实文件 | 你直接改的就是它 |
+| **暂存区**（index） | 已 `git add`、等着提交的内容 | `git add` |
+| **仓库**（.git） | 所有**提交**（每个提交 = 一份完整快照） | `git commit` |
+
+**`checkout` = 从仓库里取某个提交，铺到工作区**（并移动 HEAD）。
+
+## 二、分支只是一个指针
+
+```
+C1 ──── C2 ──── C3  ← main 指着 C3
+                  \\
+                   C4  ← feature/avg 指着 C4（加了"打印人数"那一行）
+```
+
+- 分支**不是文件夹**，是"指向某次提交的可移动指针"
+- **HEAD** = "你现在在哪"（`git branch` 里 `* main` 那个星号）
+
+## 三、他实测的每一步（现象是关键）
+
+| 命令 | 指针变化 | 工作区（看到的文件） |
+| --- | --- | --- |
+| 起始 | `main → C3` | C3 |
+| `git checkout -b feature/avg` | 新建 `feature/avg → C3` | **没变** |
+| 改代码 + `git add -A` + `git commit` | `feature/avg → C4` | C4（多一行） |
+| **`git checkout main`** | 切到 `main`（C3） | **变回 C3 → 那行没了** |
+| `git merge feature/avg` | `main → C4`（Fast-forward） | C4 → **那行回来了** |
+| `git branch -d feature/avg` | 删掉指针 | 不变 |
+
+> **切分支就少一行**的原因：工作区永远等于"当前分支指向的那份快照"。改动没丢，它在 C4 里。
+
+## 四、merge 的两种形态
+
+| 形态 | 什么时候 | 结果 |
+| --- | --- | --- |
+| **Fast-forward** | main 没动过 | 不产生新提交，`main` 指针直接快进 |
+| 三方合并 | 两边都改过 | 产生一个**合并提交**，可能冲突 |
+
+## 五、撤销：`revert` vs `reset`
+
+| 命令 | 做了什么 | 历史 | 用在哪 |
+| --- | --- | --- | --- |
+| **`git revert <hash>`** | **新增一个反向提交**抵消那次改动 | **不改写** | ✅ 已推送的提交 |
+| `git reset --hard HEAD~1` | 直接丢弃最后一次提交 | **被抹掉** | 只在本地、没推送 |
+
+他的实测：
+
+```
+b5e2838 (HEAD -> main) Revert "feat:平均分同时打印人数"
+6710440 feat: 平均分同时打印人数
+58eae27 (origin/main) chore: 12-07 复习记录
+```
+
+## 六、四个坑（他都踩了）
+
+| 现象 | 原因 |
+| --- | --- |
+| `fatal: unrecognized argument: '--online'` | 拼错，是 `--oneline`（one + line） |
+| `ParserError: RedirectionNotSupported` | 把文档里的 `<hash>` **连尖括号一起打了**；`<` 在 PowerShell 里是重定向。尖括号是**占位符**，要换成真值 |
+| 停在满屏 `#` 的界面里 | 那是 git 打开的编辑器（vim）：`Esc` → `:wq` → 回车。不保存用 `:q!` |
+| 在 PowerShell 里打 `:q!` 报 `CommandNotFoundException` | vim 已经退出，`:q!` 是 vim 的命令不是 shell 的 |
+
+## 七、M5 完成的五个动作
+
+```powershell
+git checkout -b feature/avg     # ① 建分支并切过去
+git add -A && git commit -m "..."  # ② 在分支上提交
+git checkout main               # ③ 切回去（观察文件变回原样）
+git merge feature/avg           # ④ 合并（Fast-forward）
+git revert 6710440              # ⑤ 撤销（生成反向提交）
+git branch -d feature/avg       # 收尾：删分支
+```
+""")
+
 # ---------------------------------------------------------------- 7 · 算法起步
 page(
     id="sort", short="排序", title="排序：冒泡与插入",
@@ -10317,7 +10402,7 @@ CHAPTERS = [
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn", "exception"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
-    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "streamcard", "sstream", "project", "multifile", "testing"]},
+    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "streamcard", "sstream", "project", "multifile", "testing", "gitbranch"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl", "monotonic"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
