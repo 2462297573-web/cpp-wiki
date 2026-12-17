@@ -139,6 +139,11 @@ page(
 | 12.6 | **恢复日**：5 题 4/5（`insert` 迭代器、复杂度、STL 全对；`ifstream` 与 `tellg` 两小问没答）；**README 完成，M6 勾掉**（含 Markdown 空格规则、`Permission denied` = 程序正在运行） | `list` 没有下标 → 只能迭代器 / 内层固定 n 次 → **相乘**（不是把 i 的序列求和）/ Markdown 里 `#` `-` `1.` 后面**必须空格** / 编译报 `cannot open output file` = 那个 exe 正在运行 / README 的核心是"别人能照着跑通" |
 | 12.7 | 5 题 2.5/5（状态不好，只做题）；M5 顺延 | `list` 迭代器是**双向**，不能 `+1`，要 `next(L.begin())` / `ofstream` 是写、`ifstream` 才是读 / 两个不同数组的迭代器传给 `sort` = UB：`begin`/`end` 必须来自同一容器 |
 | 12.8 | 5 题 2.5/5（循环边界、`list` 迭代器、`ifstream`/`ofstream` 补考）；**M5 完成**：建分支 → 提交 → 切回 main（文件变回原样）→ Fast-forward 合并 → `revert` 撤销 | `map` 按 **key** 排序（不是 value）；`multimap` 没有 `operator[]` / 范围 for 里元素是 **pair**，用 `.first/.second`（`->` 只给迭代器）/ `git revert <hash>` 的尖括号是**占位符**，`<` 在 PowerShell 里是重定向 / `--oneline` 不是 `--online` |
+| 12.9 | 图书系统启动：选题 A、5 行计划三轮、Book 类完成（`-Wall` 0 warning） | 设计问题：库存放 Book、借还放 Library；`Loan` 要有 `returned` 字段；借阅失败用返回值不用异常（可预期分支） |
+| 12.14 | 5 题 3.5/5；项目：`loans` 接入、`borrowBook` 查重成功（张三第二次借被挡） | 查重循环要用 `(user, book, !returned)` **三个条件**；`available--` 早在 `Book::borrowOne` 里；函数一多要"打印只在一层" |
+| 12.15 | 5 题 3/5（新题型试运行）；`enum class Result` 改造 `borrowBook`；定下「考前滚动抽取」 | `Result` 是类型名不是关键字；`next(it, n)` 的 n 是步数；按值传参 vector 又错一次 |
+| 12.16 | 5 题 4/5；**文件持久化打通**：双文件 save/load + 时间用 `time_t` + `setAvailable` | `books[id]` 要默认构造 → 用 `insert`；`getline` 只吃 string；字段间必须有分隔符；删文件前先退出程序 |
+| 12.17 | 5 题 3/4（Q2 出题失误作废）；**`test/` 5 条 assert 跑通（抓到 returnBook 真 bug）**；README 写完并查错；git 分支合并完成。**M4 完成，六个门槛全绿** | 测试能抓手工没测到的 bug；README 命令必须真跑；`git branch -d` 前要先 `checkout main`；`git reset --hard` 要先用 `git branch` 保住提交 |
 
 @@STATS@@
 
@@ -336,14 +341,15 @@ page(
 
 | # | 门槛 | 现在 |
 | --- | --- | --- |
-| M1 | 能不看资料搭出 **3 文件以上**工程并跑通 | 半（做过一次） |
-| M2 | 能拆"接口 `.h` + 实现 `.cpp`"，头文件不写函数体 | 半 |
-| M3 | 能给关键函数写 **5~10 条 `assert` 自测**，一键跑 | ❌ |
-| M4 | 能独立把 500 行程序调到 **0 崩溃 0 逻辑错** | 半 |
-| M5 | 能用 git 完成"提交 → 分支 → 回滚" | 半 |
-| M6 | 能写 README（干什么 / 怎么编译 / 怎么用） | ❌ |
+| M1 | 能不看资料搭出 **3 文件以上**工程并跑通 | ✅（12-03 学生系统 + 12-17 图书系统：四文件 + test/） |
+| M2 | 能拆"接口 `.h` + 实现 `.cpp`"，头文件不写函数体 | ✅ |
+| M3 | 能给关键函数写 **5~10 条 `assert` 自测**，一键跑 | ✅（12-02 / 12-17 图书系统 5 条） |
+| M4 | 能独立把 500 行程序调到 **0 崩溃 0 逻辑错** | ✅ **12-17：图书管理系统 538 行，5 条测试通过** |
+| M5 | 能用 git 完成"提交 → 分支 → 回滚" | ✅（12-08 建分支/合并/revert；12-17 再把误提交挪到分支） |
+| M6 | 能写 README（干什么 / 怎么编译 / 怎么用） | ✅（12-06 学生系统；12-17 图书系统） |
 
-**结论：M1/M2/M4 已过半，真正缺的是 M3（自测）和 M6（README）——不是语法。**
+**结论（2026-12-17）：六个门槛全部完成** → 已具备"独立写项目"的条件，**第一个独立项目（图书管理系统 538 行）已完成**。
+下一步是**期末复习（1-06）** + 寒假起 **Unity / C#（B 路线）**。
 
 ## 四、时间表（按每周 5~6 小时）
 
@@ -7482,6 +7488,106 @@ git branch -d feature/avg       # 收尾：删分支
 ```
 """)
 
+# ---------------------------------------------------------------- 6.96 · 图书管理系统
+page(
+    id="libraryproj", short="图书管理系统", title="第一个独立项目：图书管理系统（538 行）",
+    subtitle="2026-12-09~17：三实体（Book/Library/Loan）+ 借还状态机 + 双文件持久化 + 5 条测试 + README + git 分支。M4 完成。",
+    tags=["项目", "Library", "持久化", "测试", "git"], date="12.17",
+    body="""
+## 一、规模与文件
+
+```
+D:/cpp/program/library/
+  Book.h     25 行      接口声明
+  Book.cpp   47 行      实现
+  Library.h  46 行      接口声明（含 enum class Result / struct Loan）
+  Library.cpp 174 行    实现
+  main.cpp   153 行     菜单 + 流程
+  test/test.cpp         5 条 assert（自己的 main）
+  README.md  93 行      七块
+  合计约 538 行
+```
+
+**未用二维数组、未用外部库**，就靠 STL（`map` / `vector`）+ `fstream` + `ctime`。
+
+## 二、设计（三层，各管各的数据）
+
+| 层 | 数据 | 职责 |
+| --- | --- | --- |
+| **`Book`** | `id / title / total / available` | 只改**自己**的库存（`borrowOne` / `returnOne`） |
+| **`Library`** | `map<string,Book> books` + `vector<Loan> loans` | 业务规则：书存在？重复借？库存？写借阅记录 |
+| **`main`** | —— | 输入输出、菜单、提示 |
+
+**关键设计决定（都是他自己定的）**：
+
+| 决定 | 理由 |
+| --- | --- |
+| 库存检查放 `Book`，借还协调放 `Library` | 数据在哪，操作就在哪 |
+| `books` 用 `map<string, Book>` | 按 id 查是高频操作（`O(log n)`） |
+| `loans` 用 `vector<Loan>` | 只追加 + 遍历，不需要按 key 查 |
+| **借阅失败用返回值（`enum class Result`）** | 可预期的业务分支，不用异常 |
+| 文件名做参数（`bookpath` / `loanpath`） | 测试可传临时文件，不碰真实数据 |
+
+**`enum class Result { SUCCESS, BOOK_NOT_FOUND, NO_AVAILABLE_COPIES, ALREADY_BORROWED, NOT_BORROWED }`** —— 状态码让 `main` 能区分失败原因。
+
+## 三、借书的三个校验（本题的心脏）
+
+```cpp
+// ① 书存在吗
+// ② 同一个人对【同一本书】有未还记录吗？（三个 && 缺一不可）
+// ③ 库存 > 0 吗
+// ④ 全过 → 库存-1 + 写一条 Loan
+```
+
+**最容易写错的是 ②**：条件必须绑 **(reader, bookId) 这一对**。少了 `bookId` 就退化成"一人只能借一本"。
+
+## 四、数据持久化（两个文件）
+
+```
+books.txt:  id|title|total|available
+loans.txt:  bookId|readerName|borrowAt|dueAt|returned(0/1)
+```
+
+| 操作 | 做什么 |
+| --- | --- |
+| `saveToFile` | 遍历 `books` → `outBook << ...`；遍历 `loans` → `outLoan << ...` |
+| `loadFromFile` | `getline` 读一行 → `stringstream` 拆字段 → 重新构造对象 → 填回容器 |
+
+**关键点**：`available` 读回来要用 **`setAvailable()`**（构造函数只给 total）；`time_t` 直接用 `>>` 读；`returned` 存 `0/1`、读成 `int` 再 `!= 0`。
+
+## 五、他踩过的坑（真实记录）
+
+| 现象 | 原因 | 教训 |
+| --- | --- | --- |
+| `no matching function for call to 'Book::Book()'` | `books[id] = b` 需要默认构造 | 用 `insert` / `emplace` |
+| `getline(ss, borrowAt, '\\|')` 编译错 | `getline` 只吃 `string` | 数字用 `ss >>` + `ignore(1)` |
+| 字段粘连 `17999999031` | `'\\|'` 放错位置 | 分隔符在**字段之间** |
+| "借了说未还、还又说没借" | **两个数据文件不一致** | 手工改数据 / 旧存档残留 |
+| 删了文件又带老数据 | **程序还在运行**（退出时把内存写回） | 先退出再删文件 |
+| 记事本显示空 | 记事本不自动刷新 | 用 `type` 或 VS Code 看 |
+| 加了字段但文件没变 | 没重新编译 | 改完源码一定重编 |
+
+## 六、测试（5 条 assert，抓到过真 bug）
+
+`test/test.cpp`（自己的 `main`）：
+
+| # | 测什么 |
+| --- | --- |
+| 1 | `Book` 借/还（2→1→0→失败→1） |
+| 2 | `addBook` + 重复 id 不覆盖 + `has` / `find` |
+| 3 | 借阅规则：重复借 / 换人借同一本 / 借不存在的书 |
+| 4 | 归还规则：还两次 → `NOT_BORROWED` |
+| 5 | save/load 往返（用 `test_books.txt` 临时文件） |
+
+**测试抓到的真 bug**：`returnBook` 没检查"有没有找到那条借阅记录"→ 第二次还书仍返回 SUCCESS/B*。**手工测过但没测到**——这就是写测试的价值。
+
+## 七、README 与 git
+
+**README**（93 行）：功能 7 项 / 如何编译 / 如何运行 / 真实运行输出 / 数据文件格式 / 目录结构 / 如何跑测试。**检查出的两处致命错**：编译输出名写成 `LibrarySystemm.exe`（双 m）、测试文件名写错 → **README 的命令必须实际跑过**。
+
+**git 分支练习**（12-17）：把误提交在 main 上的 `55717f4` 挪到 `feature/overdue`（`git branch` 保住 + `git reset --hard HEAD~1` 回退 + `checkout main` 合并 + 删分支）。**`git branch -d` 前必须先 `checkout main`**（不能删自己脚下的分支）。
+""")
+
 # ---------------------------------------------------------------- 7 · 算法起步
 page(
     id="sort", short="排序", title="排序：冒泡与插入",
@@ -10402,7 +10508,7 @@ CHAPTERS = [
     {"id": "c3",  "title": "3 · 函数",        "pages": ["function", "stdlib", "params", "callstack", "overload", "storage", "coursefn", "exception"]},
     {"id": "c4",  "title": "4 · 数组与指针",  "pages": ["array", "matrix", "array-param", "pointer"]},
     {"id": "c5",  "title": "5 · 组合数据",    "pages": ["vector", "myvector", "mylist", "mystack", "myqueue", "struct", "class", "inherit", "api"]},
-    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "streamcard", "sstream", "project", "multifile", "testing", "gitbranch"]},
+    {"id": "c6",  "title": "6 · 文件与项目",  "pages": ["file", "streamcard", "sstream", "project", "multifile", "testing", "gitbranch", "libraryproj"]},
     {"id": "c7",  "title": "7 · 算法起步",    "pages": ["sort", "oj", "hw3", "leetcode", "stackqueue", "linkedlist", "bits", "complexity", "numberbase", "graph", "backtrack", "treeiter", "hashmap", "stl", "monotonic"]},
     {"id": "c8",  "title": "8 · 课堂速记",    "pages": COURSE_PAGES},
     {"id": "c9",  "title": "9 · 环境与工具",  "pages": QA_ENV},
